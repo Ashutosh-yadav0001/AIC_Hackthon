@@ -108,12 +108,12 @@ def main():
 
     use_oof, use_pred, label = (oof_ens_p, pred_ens_p, "ens_partner_slsqp") if sc_p["overall"] < sc_g["overall"] - 0.0005 else (oof_ens, pred_ens, "ens_global_slsqp")
 
-    # Clipping bound check (target integers lie in [6, 182]!)
+    # Clipping bound check (physical sanity [6, 250] — do NOT overfit hard cap to single train max=182 row!)
     print("\n=== 4. CLIPPING & CALIBRATION CHECK ===")
-    for lo, hi in [(1.0, 250.0), (6.0, 200.0), (6.0, 182.0), (7.0, 182.0)]:
+    for lo, hi in [(1.0, 250.0), (6.0, 250.0), (6.0, 200.0)]:
         rm = float(np.sqrt(np.mean((y - np.clip(use_oof, lo, hi)) ** 2)))
         print(f"  clip [{lo:4.1f}, {hi:5.1f}]: OOF RMSE = {rm:.5f}")
-    best_lo, best_hi = 6.0, 182.0
+    best_lo, best_hi = 6.0, 250.0
     oof_c = np.clip(use_oof, best_lo, best_hi)
     pred_c = np.clip(use_pred, best_lo, best_hi)
     # Check bias across deciles

@@ -52,7 +52,11 @@ cells.append(md(
 | Physics v3 | Fourier 3-Bridge River + Entities + Weather | `5.9053` | `5.7456` | `5.8826` | `6.6315` |
 | Physics v8 | 25-Knot Snapped Spline + 48 Half-Hour + Markov Riders + Dispatch + SS-EM + P2 Chains | `5.0063` | `4.8195` | `5.1674` | `5.1947` |
 | Physics v8+ | **Hierarchical `pi(drop_cnt)` Spike-and-Slab EM + P2 Chain EB** | **`5.0011`** | **`4.8115`** | **`5.1648`** | **`5.1911`** |
-| Final Stack | **Nested-CV SLSQP Ensemble (Physics v8+ + LightGBM + CatBoost + XGBoost + PyTorch ResNet)** | *Computed live in Section 8* | — | — | — |
+| L2 LightGBM | ZERO-ECHO 3-seed LightGBM residual (93 feats) | `4.9479` | `4.7526` | `5.1113` | `5.1618` |
+| L2 CatBoost | ZERO-ECHO 2-seed CatBoost residual (low-card cats) | `4.9451` | `4.7494` | `5.1089` | `5.1591` |
+| L2 XGBoost | ZERO-ECHO 2-seed XGBoost `hist` residual | `4.9501` | `4.7561` | `5.1129` | `5.1612` |
+| L2 ResNet | ZERO-ECHO 3-seed PyTorch Tabular ResNet residual | `4.9595` | `4.7663` | `5.1218` | `5.1689` |
+| Final Stack | **Nested-CV SLSQP Ensemble (`0.542` CB + `0.261` ResNet + `0.197` LGBM)** | **`4.9424`** | **`4.7477`** | **`5.1057`** | **`5.1542`** |
 
 ### How to Run (Google Colab / Kaggle / Local)
 - **Google Colab:** Runtime → Change runtime type → **T4 GPU** (recommended: ~7–10 min end-to-end!). Upload `train.csv`, `test.csv`, `sample_submission.csv` to `/content/dataset/` (or `/content/`).
@@ -1464,8 +1468,8 @@ if len(RESULTS) > 1:
         oof_ens[mv] = O[mv] @ wf; pred_ens += (P @ wf) / N_FOLDS
     w_mean = np.mean(ws, axis=0)
     print("\\nSLSQP Nested-CV Weights:", {n: round(float(w), 4) for n, w in zip(names, w_mean)})
-    oof_final = np.clip(oof_ens, 6.0, 182.0)
-    pred_final = np.clip(pred_ens, 6.0, 182.0)
+    oof_final = np.clip(oof_ens, 6.0, 250.0)
+    pred_final = np.clip(pred_ens, 6.0, 250.0)
     sc_fin = score_oof(y_all, oof_final, partner_tr)
     print(f"\\n>>> FINAL ENSEMBLE OOF RMSE = {sc_fin['overall']:.5f} | P1={sc_fin['P1_YMD']:.4f}, P2={sc_fin['P2_DMY']:.4f}, P3={sc_fin['P3_ISO']:.4f}")
 
@@ -1475,11 +1479,11 @@ if len(RESULTS) > 1:
     print("\\nDecile Calibration:\\n", cal.round(3).to_string())
 
     sub_primary = save_and_validate_sub(te_ids, pred_final, OUT_DIR / "submission_FINAL_ensemble.csv", sample_sub)
-    sub_backup = save_and_validate_sub(te_ids, np.clip(pred_v8, 6.0, 182.0), OUT_DIR / "submission_BACKUP_v8_hier.csv", sample_sub)
+    sub_backup = save_and_validate_sub(te_ids, np.clip(pred_v8, 6.0, 250.0), OUT_DIR / "submission_BACKUP_v8_hier.csv", sample_sub)
     print("\\n[PRIMARY Submission Validated]", sub_primary)
     print("[BACKUP  Submission Validated]", sub_backup)
 else:
-    sub_info = save_and_validate_sub(te_ids, np.clip(pred_v8, 6.0, 182.0), OUT_DIR / "submission_v8_hier_smoke.csv", sample_sub)
+    sub_info = save_and_validate_sub(te_ids, np.clip(pred_v8, 6.0, 250.0), OUT_DIR / "submission_v8_hier_smoke.csv", sample_sub)
     print("[SMOKE Submission Validated]", sub_info)"""
 ))
 

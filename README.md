@@ -50,10 +50,10 @@ During Level-2 residual stacking on K-fold out-of-fold predictions (`oof_v8_hier
 | `v8_physics` | `5.0063` | `4.8195` | `5.1674` | `5.1947` | 25-knot snapped spline + 48-hh + Markov `P1` + Hungarian `P2` + dispatch + SS-EM |
 | `v8_hier_em` | `5.0011` | `4.8115` | `5.1648` | `5.1911` | + Hierarchical `pi(drop_cnt)` Spike-and-Slab EM |
 | `l2_lgbm_clean` | `4.9479` | `4.7526` | `5.1113` | `5.1618` | ZERO-ECHO 3-seed LightGBM residual (93 feats) |
-| `l2_catboost_clean` | *pending* | — | — | — | ZERO-ECHO 2-seed CatBoost residual (low-card cats) |
-| `l2_xgb_clean` | *pending* | — | — | — | ZERO-ECHO 2-seed XGBoost `hist` residual |
-| `l2_resnet_clean` | *pending* | — | — | — | ZERO-ECHO 3-seed PyTorch Tabular ResNet residual |
-| **Final SLSQP Ensemble** | *pending* | — | — | — | Nested-CV non-negative simplex blend |
+| `l2_catboost_clean` | `4.9451` | `4.7494` | `5.1089` | `5.1591` | ZERO-ECHO 2-seed CatBoost residual (low-card cats) |
+| `l2_xgb_clean` | `4.9501` | `4.7561` | `5.1129` | `5.1612` | ZERO-ECHO 2-seed XGBoost `hist` residual |
+| `l2_resnet_clean` | `4.9595` | `4.7663` | `5.1218` | `5.1689` | ZERO-ECHO 3-seed PyTorch Tabular ResNet residual |
+| **Final SLSQP Ensemble** | **`4.9424`** | **`4.7477`** | **`5.1057`** | **`5.1542`** | Nested-CV simplex (`0.542` CB + `0.261` ResNet + `0.197` LGBM; safe `[6, 250]` bounds) |
 
 ![CV Progression Ladder](reports/figures/12_cv_progression_ladder.png)
 
