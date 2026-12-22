@@ -1,3 +1,28 @@
-data/
+# Python / Environments
 .venv/
+venv/
 __pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# Competition raw data & organizer files/PDFs (do not redistribute)
+dataset/
+*.pdf
+
+# Local outputs / heavy artifacts (keep reproducible code + metrics logs)
+submissions/*.csv
+artifacts/*.npy
+artifacts/*.pkl
+artifacts/*.joblib
+artifacts/*.pt
+artifacts/*.cbm
+artifacts/*.lgb
+artifacts/*.xgb
+catboost_info/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
