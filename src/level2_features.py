@@ -23,7 +23,8 @@ from .structural_v4 import CUI_LIST, PART_LIST, QUEUE_COLS, VEH_LIST
 
 
 def build_clean_l2_tables(comp_tag: str = "v8_hier"):
-    with open(ARTIFACTS_DIR / "entities_v4.pkl", "rb") as f:
+    ent_file = "entities_v5.pkl" if (comp_tag.startswith("v9") or comp_tag.startswith("v10") or comp_tag.startswith("v11")) else "entities_v4.pkl"
+    with open(ARTIFACTS_DIR / ent_file, "rb") as f:
         tr, te, meta = pickle.load(f)
     with open(ARTIFACTS_DIR / f"comps_{comp_tag}.pkl", "rb") as f:
         oof_c, te_c = pickle.load(f)

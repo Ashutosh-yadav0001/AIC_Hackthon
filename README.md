@@ -1,59 +1,78 @@
 # IIT Guwahati — AI Confluence 2026: Navapur Food Delivery Time
 
-**Task:** Tabular regression predicting `delivery_minutes` | **Metric:** RMSE (lower is better)  
-**Validation:** Fixed 5-Fold `StratifiedKFold` (`partner × target decile`, `SEED=42`) | **External Data:** None (100% fair-play compliant)
+**Team:** `Eklava` (`AIC20260016`, On-campus) | **Metric:** RMSE (minutes, lower is better)  
+**Validation:** Fixed 5-Fold `StratifiedKFold` (`partner × target decile`, `SEED=42`) | **External Data:** None (100% fair-play compliant)  
+**Best Live Public LB (submitted `v8` baseline):** **`4.86159`** (`#2` Overall / `#1` On-campus on 22 Dec 2026)  
+**Best Local 5-Fold CV (`final_v11_ens_global`):** **`4.73120`** (`-0.21119` RMSE below submitted `v8` CV `4.94239`!)
 
 ---
 
-## Key Forensic Discoveries (12 Hidden Structural Mechanisms of Navapur)
+## Key Forensic Discoveries (19 Hidden Structural Mechanisms of Navapur)
 
 Adversarial validation confirmed `train.csv` (77,382 rows) and `test.csv` (33,061 rows) are a **uniform random 70/30 order split** across all 120 days (`2026-10-01` → `2027-01-28`, feature AUC = `0.5020`, ID AUC = `0.5027`).
 
-1. **Three merged partner systems (100% separable via `order_time` regex):**
-   - `P1_YMD` (48.1%): `YYYY-MM-DD HH:MM:SS` (IST), 6dp coords, 0.1 ratings, integer `order_value`, 100% `rider_age`.
-   - `P2_DMY` (40.9%): `DD-MM-YYYY HH:MM` (IST, rounded to 5-min), 5dp coords, 0.5-step ratings, **25.4% missing `rider_age` (tied to specific riders, not random row masking — `rating=3.5` is 100% missing while `5.0` is 8.9%)**.
-   - `P3_ISO` (11.0%): `YYYY-MM-DDTHH:MM:SSZ` (**UTC → shifted +05:30 IST**; aligns breakfast/lunch/dinner demand peaks and yields `+0.800` daily cross-partner weather correlation with `P1_YMD`).
-   - Vehicle (`Bike`, `Scooty`, `EV`, `E-SCOOTER`, `electric_scooter`, `Cycle`) and payment (`CASH`, `CASH_ON_DELIVERY`, `COD`) aliases harmonized cleanly.
-2. **Latent restaurant & kitchen entities:** ~10 m isotropic GPS jitter hides **814 pure partner restaurants** (45 m DBSCAN + rating gap > 0.15; 100% test coverage) and **545 physical shared kitchens**.
-3. **Exact 3-bridge meandering river:** A **25-knot smoothing-spline river** (snapped strictly inside each training fold via exact 1D discrete coordinate descent to escape plateau traps) locates 3 bridges ~9 km apart (`detour_scale ≈ 0.995`). Bicycles pay extra bridge-crossing toll (`+1.52 min`) and rain adds crossing delay (`+2.44 min`).
-4. **Trimodal unobserved weather/event days:** **19 full-day rain days** (~1.50× travel slowdown; `bicycle` is **32% less rain-sensitive** than moto/scooter/EV), **6 evening festival days** (`2026-10-20`, `10-25`, `11-07`, `11-22`, `12-25`, `12-31`), and **95 clear days**.
-5. **Exact half-hour clock cliffs (48 half-hour bins across all 3 partners):** Sharp transitions at **`06:30` (`+0.92 min`), `08:30` (`+1.48 min`), `10:30` (`-1.49 min`), and `14:30 IST` (`-3.91 min` cliff; up to `-5.93 min` on `P3_ISO`)** — lunch prep rush runs `12:00–14:30`, dinner prep rush `19:00–22:00`.
-6. **Six evening congestion Gaussian hubs (17:50–21:55 IST)** covering pickup, drop, and route delays on the West bank.
-7. **Multiplicative `items_count` in cooking prep:** `+0.31` / `+0.76` / `+1.69 min/item` across low/mid/high prep terciles — explains why `P3_ISO` (`+1.53`) and `Biryani`/`Chinese` have much steeper item slopes than `Desserts` (`+0.17`).
-8. **Causal per-restaurant nonlinear kitchen queues:** Strictly preceding orders `[t-15m, t)` matter (future orders = `~0` effect), with restaurant-specific scaling (`rest_q_scale`).
-9. **Bimodal gated-complex `drop_id` delays:** 2,756 drop clusters (50 m DBSCAN) split cleanly into normal (`~83%`, `0 min`) vs gated complexes (`~17%`, **`+7.9 min`**) with a near-empty gap at `+3.5 min`. Gated probability scales sharply with `log(drop_cnt)` (`~1–4%` on small drops vs **`24.4%`** on dense complexes), modeled via a **free-`mu0` Hierarchical Spike-and-Slab EM** (`a ≈ -5.59, b ≈ +0.76`).
-10. **Exact 9-week periodic `rider_rating` cycle:** `rating(week) = r0 + 0.06 · sin(2π · wk / 9 + φ)`, period **`P = 9.00 weeks`**, amplitude **`A = 0.0600`**, stepping strictly on `day_idx % 7 == 0`. Naive `(vehicle, age, rating)` keys fragmented 13 `P3_ISO` riders into 101 pseudo-riders!
-11. **Within-day Markov GPS dispatch & Hungarian `P2` unmixing:** Consecutive same-rider orders exhibit **`corr(rx_t, dx_prev) = +0.878`** (median jump `2.27 km` vs `11.87 km` across days). This resolves **6,197 colliding `P1_YMD` orders** (`144 → 74` riders) and enables **unsupervised daily Hungarian bipartite matching** across 10 merged `P2_DMY` groups (`19,472` rows, cutting median jump `dt < 60m` from **`5.53 km → 1.93 km`**).
-12. **Live dispatch idle/busy gap & bimodal speed mode:** Tight busy gaps (`dt_prev ≤ 5m`: `+2.25 min`), warm optimal window (`45–60m`: `-0.73 min`), long idle gaps (`> 1,500m`: `+3.60 min`), deadhead distance (`+0.25 min/km`), and `next_gap` censoring (`+2.0 min` step at `0.0`) interact with **10–13 riders** exhibiting a bimodal `0.28×` vs `1.00×` speed mode (zero-gap between `1.1×` and `1.5×`).
+### Core Physics & Entity Architecture (`v1` → `v8_hier`, `17.9027 → 5.0011`)
+1. **Three merged partner systems (100% separable via `order_time` regex):** `P1_YMD` (48.1%, IST, 6dp coords, 0.1 ratings), `P2_DMY` (40.9%, IST, 5-min rounded, 0.5 ratings, **25.4% missing `rider_age` tied to specific riders**), `P3_ISO` (11.0%, **UTC → shifted +05:30 IST**, aligning demand peaks and yielding `+0.800` cross-partner weather correlation). Vehicle (`Bike`/`Scooty`/`EV`/`E-SCOOTER`/`Cycle`) and payment (`CASH`/`COD`/`CASH_ON_DELIVERY`) aliases harmonized.
+2. **Latent restaurant & shared kitchen entities:** ~10 m isotropic GPS jitter hides **814 pure partner restaurants** (45 m DBSCAN + rating gap `> 0.15`; **100.0% test coverage**), **545 shared physical kitchens** (**100.0% test coverage**), and **2,756 drop clusters** (50 m DBSCAN; **99.59% test coverage**).
+3. **Exact 3-bridge meandering river:** 25-knot smoothing-spline river snapped strictly inside each training fold via exact 1D discrete coordinate descent; 3 bridges ~9 km apart (`detour_scale ≈ 0.995`), with bicycle bridge toll (`+1.52 min`) and rain crossing delay (`+2.44 min`).
+4. **Trimodal unobserved weather/event days:** **19 full-day rain days** (~1.50× travel slowdown; `bicycle` is **32% less rain-sensitive**), **6 evening festival days** (`2026-10-20`, `10-25`, `11-07`, `11-22`, `12-25`, `12-31`), and **95 clear days**.
+5. **Exact half-hour clock cliffs (48 bins):** Sharp transitions at `06:30 (+0.92m)`, `08:30 (+1.48m)`, `10:30 (-1.49m)`, and **`14:30 IST (-3.91m; up to -5.93m on P3_ISO)`** — lunch prep rush `12:00–14:30`, dinner prep rush `19:00–22:00`.
+6. **Six evening congestion Gaussian hubs (`17:50–21:55 IST`)** across West-bank pickup, drop, and route delays.
+7. **Multiplicative `items_count` in cooking prep:** `+0.31` / `+0.76` / `+1.69 min/item` across low/mid/high prep terciles.
+8. **Causal per-restaurant nonlinear kitchen queues:** Strictly preceding orders `[t-15m, t)` with restaurant-specific scaling (`rest_q_scale`).
+9. **Bimodal gated-complex `drop_id` delays:** Normal (`~83%`, `0 min`) vs gated complexes (`~17%`, `+7.9 min`), probability scaling with `log(drop_cnt)` (`1–4%` small drops vs `24.4%` dense complexes), modeled via **Hierarchical Spike-and-Slab EM**.
+10. **Exact 9-week periodic `rider_rating` cycle:** `rating(week) = r0 + 0.06 · sin(2π · wk / 9 + φ)`, `P = 9.00 weeks`, `A = 0.0600` (naive keys fragmented 13 `P3_ISO` riders into 101 pseudo-riders!).
+11. **Within-day Markov GPS dispatch & Hungarian `P2` unmixing:** `corr(rx_t, dx_prev) = +0.878` resolves `6,197` colliding `P1_YMD` rows (`144 → 74` riders) and powers daily Hungarian bipartite matching across 10 merged `P2_DMY` groups (cutting `med_dh` `dt < 60m` from **`5.53 → 1.93 km`**).
+12. **Live dispatch idle/busy gap & bimodal speed mode:** Tight busy gaps (`dt_prev ≤ 5m`: `+2.25m`), warm window (`45–60m`: `-0.73m`), long idle gaps (`> 1,500m`: `+3.60m`), deadhead (`+0.25m/km`), `next_gap` censoring (`+2.0m` step at `0.0`), and 9 bimodal speed-mode riders.
+
+### Deep Forensic Breakthroughs (`v9` → `v11`, `5.0011 → 4.7312`)
+13. **`wk % 9` periodic rider collisions & exact 1-to-1 `P2` splits (`entities_v5`):** In `P1_YMD`, `corr(res_w, res_w+9) = +0.2436` (vs `-0.03..-0.13` at all other lags). `R38` (normal `3.9 RMSE`) jumped to `-7.06m` on `w9=0` absorbing bimodal `R39`. In `P2_DMY`, `corr(cnt_w, cnt_w+9) = +0.8468`, **automatically discovering** 4 exact zero-overlap complementary pairs (`R91+92, R94+95, R96+97, R101+102` → **`138` riders, `178` hierarchical sub-regimes**).
+14. **Heteroscedastic `1 / σ²` Gaussian MLE weighting (`pow = 1.0`):** Just **10 problem riders** (`9` bimodal + merged `R126`, **`10.2%` of orders**) generate **`40.2%` of ALL MSE and `79.5%` of top-1% worst errors (`|r| ≥ 16.6m`)**! Exact `1/σ²` weighting downweights them `~9×` without biasing conditional-mean RMSE (unlike `log(y)` or Student-t IRLS, which regressed `+0.096`!). Verified U-curve optimum at `p = 1.0` for both physics (`5.052 → 5.010` Fold 0) and L2 LGBM (`4.8614 → 4.8459` 5-fold).
+15. **Exact festival surge timing (`17:00–22:30 IST`, NOT `19:00`):** On the 6 festival days, `city_dh_vol_ratio` jumps `1.03 → 1.40` at `17:00` and `2.35` at `19:00`. Dedicated `day_fest_add` & `day_fest_prep` eliminate afternoon bleed (`P3_ISO` `-0.0543` Fold 0).
+16. **Saturating deadhead & `ord == 0` dispatch law (`disp10`):** On clean `ord == 0` rows, `dh_pd` plateaus flat past `7 km` (`v9` overshot `14–30 km` by `-1.69m`). Encoding saturating curves, `P2m` coldstart, `rs_exp_180`, and `log(city_dh_vol_ratio)` dropped Fold 0 `-0.0119` across all 3 partners (while rejecting `[lerp] = 5.087` and `[linit] = 5.035`).
+17. **Per-rider circadian shift pace & unsupervised dispatch-preference law (`-0.1064` pure physics!):** Every rider exhibits a stationary `±28–33%` speed curve across the day (`k = 1, 2, 3` harmonics; e.g., `R5` and `R6` both peak `1.28×` at `20:00` and dip `0.84×` at `14:00`). Moreover, **`101 / 128` riders (`78.9%`)** have `corr(log(P(hour|rider) / P(hour|city)), y - v10) < 0` (`corr(lp_1h × dist, r) = -0.0790`, `~22σ`; `R21` night share `0.413–0.430` across all 4 quarters!). Adding `rider_tod_pace` + `lp_1h` dropped **`P3_ISO` from `5.0537 → 4.8418` (`-0.2119`!)**.
+18. **Merged `P2_DMY` geographic home-zones & continuous within-half-hour travel slopes:** Smooth `(rx, ry, dx, dy)` offsets masked strictly to `is_p2_merged == 1` unmix distinct home-zones (`R109` `+3.70m` SW→NE swing, `R117` opposite sign `-2.78m`, `R126` `std 8.27 → 5.80`!), while `hh_log_slope[48]` captures continuous travel ramps (`08:30 +5.19m`, `17:00 +3.39m`) while keeping `prep_hh_log_mult` sharp stepped.
+19. **Precision-weighted (`1/σ²`) Hierarchical SS-EM (`wHierSS`):** Killed 6/6 poisoned tiny drop clusters where single `+20..+32m` bimodal rider hits tricked unweighted EM into declaring gated complexes (`1667: +3.75 → +0.07`, `1432: +5.76 → +0.62`, `2439: +4.12 → -0.14`, `1465: +4.02 → -0.44`, `1284: +5.17 → -0.01`), dropping **all 5 folds `-0.00416`** with zero extra parameters!
 
 ![Learned River, Half-Hour Clock Cliffs & Bimodal Drop Delays](reports/figures/10_river_clock_cliffs_and_drops.png)
 ![Hungarian P2 Unmixing, Dispatch Law & Bimodal Speed Mode](reports/figures/11_dispatch_chains_and_bimodal.png)
+![Zero-Echo Leakage Audit, Top-1% Concentration & 1/sigma^2 MLE Sweep](reports/figures/13_leakage_audit_and_mle_weights.png)
+![wk%9 Rider Collisions, Festival Timing & Segment Gains](reports/figures/14_wk9_festival_and_segment_gains.png)
+![Dispatch Preference vs Speed, Circadian Shift Pace & Poisoned Drop Fix](reports/figures/15_v11_shift_pace_and_wssem.png)
 
 ---
 
-## Critical Anti-Leakage Safeguard
+## Anti-Leakage & Fair-Play Audit
 
-During Level-2 residual stacking on K-fold out-of-fold predictions (`oof_v8_hier`), a paranoid leakage audit caught a subtle cross-fold negative-echo artifact: high-cardinality entity IDs and in-fold residual target encodings (`eb_*`) showed `corr(r_va, eb_rest_res) = -0.1863` (caused by folds `k ≠ f` fitting `v8` using fold `f`), falsely inflating CV while degrading private LB generalization.
-
-**Fix:** All Level-2 models strictly exclude entity IDs, `eb_*` residual target encodings, entity-identifying counts/ages/ratings, and individual entity parameter vectors (`ph_rest_b`, `ph_r_bias`, etc.) — retaining **93 pure unsupervised features** whose CV delta (`-0.0467`) matched single-fold zero-echo validation (`-0.0468`) to `0.00014` RMSE.
+1. **Zero-Echo Level-2 Stacking:** Early L2 experiments using entity IDs, `eb_*` residual target encodings, or `ph_*` vectors showed negative-echo leakage (`rest_mean_std(delta)`: `OOF = 0.489` vs `TEST = 0.366`, inflated!). Those scripts were deleted. Production L2 models use **only 99 pure unsupervised features** (`OOF ≤ TEST` verified at every generation: `v8: 0.135 vs 0.177`, `v10: 0.138 vs 0.185`, **`Final v11: 0.114 vs 0.181`**!). `rider_v5_id` is used **solely** inside each training fold for inverse-variance `sample_weight` (`1/σ²`).
+2. **Transductive Input Transparency (Q&A Note):** Unsupervised `train + test` **input-only** statistics (entity DBSCAN clustering, order volumes `city_vol_pm*` / `city_day_vol_ratio`, `log_pref(rider, hour)`, and rider dispatch chain gaps `dt_prev`/`dt_next`/`dh_pd`) touch **zero `delivery_minutes` labels** and are explicitly permitted by the competition guidelines.
+3. **Strict Checks Verified:** `0` external datasets/URLs, `0` hardcoded test IDs, `0` hardcoded rider pair IDs (auto-discovered!), `0` NaN/Inf/negative values, exact `33,061` rows matching `sample_submission.csv` ID order (`0.47 MB < 5 MB`). Nested-CV SLSQP weights are fit strictly out-of-fold.
+4. **Top-1% Residual Breakdown (`final_v11_ens_global`):** Clean `89.8%` of orders now achieve **`Other P1 = 3.61`**, **`Other P2 unm = 3.75`**, **`Other P2 mrg = 3.95`**, **`Pure P3_ISO = 4.82`**, while **`79.5%`** of top-1% errors (`|r| ≥ 16.57m`) lie inside the 10 high-variance/merged problem riders (`10.2%` of orders).
 
 ---
 
-## 5-Fold Stratified CV Progression (`RMSE`, lower is better)
+## Cumulative 5-Fold Stratified CV Ablation (`RMSE`, lower is better)
 
 | Model | Overall | P1_YMD | P2_DMY | P3_ISO | Notes |
 |---|---:|---:|---:|---:|---|
 | Constant Mean | `18.5123` | — | — | — | Training fold mean |
-| `v0_starter_lr` | `17.9026` | `17.0503` | `16.8186` | `24.2891` | 9 raw numeric columns |
-| `v0_harmonized_lgbm` | `6.8239` | `6.7496` | `6.7229` | `7.4856` | Harmonized partner/IST/veh/pay + haversine |
-| `v3_fourier` | `5.9053` | `5.7456` | `5.8826` | `6.6315` | Fourier 3-bridge river + entities + weather |
-| `v8_physics` | `5.0063` | `4.8195` | `5.1674` | `5.1947` | 25-knot snapped spline + 48-hh + Markov `P1` + Hungarian `P2` + dispatch + SS-EM |
-| `v8_hier_em` | `5.0011` | `4.8115` | `5.1648` | `5.1911` | + Hierarchical `pi(drop_cnt)` Spike-and-Slab EM |
-| `l2_lgbm_clean` | `4.9479` | `4.7526` | `5.1113` | `5.1618` | ZERO-ECHO 3-seed LightGBM residual (93 feats) |
-| `l2_catboost_clean` | `4.9451` | `4.7494` | `5.1089` | `5.1591` | ZERO-ECHO 2-seed CatBoost residual (low-card cats) |
-| `l2_xgb_clean` | `4.9501` | `4.7561` | `5.1129` | `5.1612` | ZERO-ECHO 2-seed XGBoost `hist` residual |
-| `l2_resnet_clean` | `4.9595` | `4.7663` | `5.1218` | `5.1689` | ZERO-ECHO 3-seed PyTorch Tabular ResNet residual |
-| **Final SLSQP Ensemble** | **`4.9424`** | **`4.7477`** | **`5.1057`** | **`5.1542`** | Nested-CV simplex (`0.542` CB + `0.261` ResNet + `0.197` LGBM; safe `[6, 250]` bounds) |
+| `v0_starter_lr` | `17.90265` | `17.0503` | `16.8186` | `24.2891` | 9 raw numeric columns |
+| `v0_harmonized_lgbm` | `6.82390` | `6.7496` | `6.7229` | `7.4856` | Harmonized partner/IST/veh/pay + haversine |
+| `v3_fourier` | `5.90533` | `5.7456` | `5.8826` | `6.6315` | Fourier 3-bridge river + entities + weather |
+| `v8_physics` | `5.00627` | `4.8195` | `5.1674` | `5.1947` | 25-knot snapped spline + 48-hh + Markov `P1` + Hungarian `P2` + SS-EM |
+| `v8_hier_em` | `5.00107` | `4.8115` | `5.1648` | `5.1911` | + Hierarchical `pi(drop_cnt)` Spike-and-Slab EM |
+| `final_ens_global_slsqp` (`v8`) | `4.94239` | `4.7477` | `5.1057` | `5.1542` | **Submitted Live Public LB = `4.86159`** (`0.542` CB + `0.261` RN + `0.197` LGB) |
+| `v9_physics` | `4.90424` | `4.7281` | `5.0621` | `5.0607` | + `entities_v5` + `rider_rain` + `day_am/pm` + `1/σ²` MLE (`pow=1.0`) |
+| `l2_lgbm_v9` / `l2_xgb_v9` | `4.84563` / `4.84598` | `4.6660` | `5.0013` | `5.0242` | Weighted (`w_pow=1.0`) ZERO-ECHO L2 on `v9` (99 feats) |
+| `v10_physics` | `4.88471` | `4.7017` | `5.0468` | `5.0537` | + Exact `17:00–22:30` festival surge + `disp10` saturating dispatch |
+| `final_v10_ens_global` | `4.83032` | `4.6494` | `4.9872` | `5.0099` | Nested-CV SLSQP across `v9+v10+v8` clean L2 models |
+| **`v11_physics`** | **`4.77832`** | **`4.6203`** | **`4.9410`** | **`4.8418`** | + Circadian pace + `lp_1h` + `P2m` home-zones + `hh_slope` + **`wHierSS`** |
+| `l2_lgbm_v11` (5-seed) | `4.75662` | `4.5972` | `4.9176` | `4.8321` | Weighted ZERO-ECHO LightGBM on `v11` |
+| `l2_catboost_v11` (2-seed) | `4.75415` | `4.5952` | `4.9156` | `4.8261` | Weighted ZERO-ECHO CatBoost (`border_count=128`) on `v11` |
+| `l2_xgb_v11` (3-seed) | `4.75682` | `4.5975` | `4.9183` | `4.8301` | Weighted ZERO-ECHO XGBoost `hist` on `v11` |
+| `l2_resnet_v11` (3-seed) | `4.75890` | `4.6021` | `4.9179` | `4.8311` | Weighted ZERO-ECHO PyTorch Tabular ResNet on `v11` |
+| `v11`-only 4-family SLSQP | `4.75264` | `4.5948` | `4.9128` | `4.8246` | `0.564` CB + `0.343` ResNet + `0.076` XGB + `0.017` LGBM |
+| **Final Multi-Gen SLSQP (`submission_FINAL_v11_ensemble.csv`)** | **`4.73120`** | **`4.5699`** | **`4.8903`** | **`4.8215`** | **`0.434` CB_v11 + `0.255` RN_v11 + `0.140` LGB_v9 + `0.093` XGB_v9 + `0.078` RN_v10** (safe `[6, 250]` bounds; folds: `4.8183, 4.7171, 4.7227, 4.7202, 4.6766`) |
 
 ![CV Progression Ladder](reports/figures/12_cv_progression_ladder.png)
 
@@ -64,19 +83,19 @@ During Level-2 residual stacking on K-fold out-of-fold predictions (`oof_v8_hier
 ```text
 ├── requirements.txt
 ├── notebooks/
-│   └── Navapur_Winning_Solution_AIC2026.ipynb   # Standalone Colab/Kaggle/local notebook (Run All)
-├── src/
+│   └── Navapur_Winning_Solution_AIC2026.ipynb   # Standalone Colab/Kaggle/local notebook (v11 + 4-family L2)
+├── src/                                         # 25 clean production & deliverable scripts
 │   ├── config.py, utils.py, baseline.py
-│   ├── entities.py, build_entities_v3.py, build_entities_v4.py
-│   ├── structural_v1.py .. structural_v8.py
-│   ├── post_em_v8.py
-│   ├── level2_features.py, train_level2_clean.py
-│   ├── ensemble_and_submit.py
-│   ├── make_final_figures.py, build_notebook.py, verify_notebook.py
-│   └── (forensic EDA & diagnostic scripts)
+│   ├── entities.py, build_entities_v3.py, build_entities_v4.py, build_entities_v5.py
+│   ├── structural_v4.py, structural_v8.py, structural_v9.py, structural_v10.py, structural_v11.py
+│   ├── post_em_v8.py, level2_features.py, train_level2_clean.py, train_level2_v9.py
+│   ├── ensemble_and_submit.py, ensemble_v10.py
+│   ├── audit_grandmaster.py, make_final_figures.py, make_audit_figures.py, make_v11_figure.py
+│   ├── build_notebook.py, verify_notebook.py
+│   └── eda/                                     # 63 archived forensic EDA, ablation & diagnostic scripts
 └── reports/
-    ├── cv_log.jsonl                             # Clean chronological CV audit log
-    └── figures/                                 # Discovery plots 01–12
+    ├── cv_log.jsonl                             # Full chronological CV audit log
+    └── figures/                                 # Publication-grade discovery figures 01–15
 ```
 
 *(Raw competition CSVs, organizer PDFs, `.venv/`, `submissions/*.csv`, and heavy `artifacts/*` binaries are excluded via `.gitignore`.)*
@@ -85,22 +104,34 @@ During Level-2 residual stacking on K-fold out-of-fold predictions (`oof_v8_hier
 
 ## Exact Reproduction Instructions
 
+*(CPU vs T4 GPU floating-point differences typically stay within `±0.002–0.008` RMSE.)*
+
 ### Option A — Single Notebook (Google Colab / Kaggle / Local)
 1. Open [`notebooks/Navapur_Winning_Solution_AIC2026.ipynb`](notebooks/Navapur_Winning_Solution_AIC2026.ipynb).
-2. On Colab, select **Runtime → Change runtime type → T4 GPU** (recommended: ~7–10 min end-to-end).
-3. Attach or upload `train.csv`, `test.csv`, `sample_submission.csv` (auto-detected across `/kaggle/input/`, `/content/dataset/`, and `./dataset/`).
-4. Click **Run All** → writes validated `submission_FINAL_ensemble.csv` and `submission_BACKUP_v8_hier.csv` (`33,061` rows, exact ID order, `~0.47 MB`).
+2. On Colab, choose **Runtime → Change runtime type → T4 GPU** (~12–18 min end-to-end).
+3. Attach or upload `train.csv`, `test.csv`, `sample_submission.csv` (auto-detected across `/kaggle/input/`, `/content/dataset/`, `/content/`, and `./dataset/`).
+4. Click **Run All** → reproduces `v11_physics` (`4.7783`), `v11` 4-family L2 (`~4.7526`), and saves validated `submission_FINAL_v11_ensemble.csv` & `submission_BACKUP_v11_physics.csv`.
 
-### Option B — Local Modular CLI
+### Option B — Full Modular CLI (Exact `4.73120` Multi-Generation Ensemble)
 ```bash
 pip install -r requirements.txt
 # Place train.csv, test.csv, sample_submission.csv in dataset/
 python -u -m src.entities
 python -u -m src.build_entities_v3
 python -u -m src.build_entities_v4
-python -u -m src.structural_v8 --steps 520 --tag v8_physics
-python -u -m src.post_em_v8
-python -u -m src.train_level2_clean --comp v8_hier --models lgbm,catboost,xgb,resnet
-python -u -m src.ensemble_and_submit
+python -u -m src.build_entities_v5
+# Base physics generations (v9, v10, v11)
+python -u -m src.structural_v9  --steps 640 --tag v9_physics
+python -u -m src.structural_v10 --steps 720 --tag v10_physics
+python -u -m src.structural_v11 --steps 960 --use-lp --tag v11_physics
+# Heteroscedastic ZERO-ECHO Level-2 stacks (99 pure features, w_pow=1.0)
+python -u -m src.train_level2_v9 --comp v9_physics  --models lgbm,xgb --w-pow 1.0 --tag-suf _v9
+python -u -m src.train_level2_v9 --comp v10_physics --models lgbm,xgb,catboost,resnet --w-pow 1.0 --tag-suf _v10
+python -u -m src.train_level2_v9 --comp v11_physics --models lgbm,xgb,catboost,resnet --w-pow 1.0 --tag-suf _v11
+# Nested-CV SLSQP Ensemble + Zero-Echo Check + Validated CSVs + Figures 12–15
+python -u -m src.ensemble_v10
 python -u -m src.make_final_figures
+python -u -m src.make_audit_figures
+python -u -m src.make_v11_figure
+python -u -m src.audit_grandmaster
 ```

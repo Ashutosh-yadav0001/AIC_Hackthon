@@ -130,14 +130,15 @@ def main():
         items = sorted(d_rec.items(), key=lambda kv: -kv[1])
         labels = [k for k, _ in items]
         vals = [v for _, v in items]
-        fig, ax = plt.subplots(figsize=(10.5, 5.0))
-        colors = ["#888" if v > 10 else "#e07a5f" if v > 6.5 else "#3d405b" if v > 5.5 else "#2a9d8f" if v > 4.95 else "#1d3557" for v in vals]
+        fig_h = max(5.2, 0.36 * len(labels) + 1.4)
+        fig, ax = plt.subplots(figsize=(11.2, fig_h))
+        colors = ["#888" if v > 10 else "#e07a5f" if v > 6.5 else "#3d405b" if v > 5.5 else "#2a9d8f" if v > 4.95 else "#457b9d" if v > 4.86 else "#1d3557" for v in vals]
         bars = ax.barh(labels, vals, color=colors)
         for b, v in zip(bars, vals):
-            ax.text(v + 0.15, b.get_y() + b.get_height() / 2, f"{v:.4f}", va="center", fontsize=8.5, fontweight="bold")
+            ax.text(v + 0.14, b.get_y() + b.get_height() / 2, f"{v:.5f}", va="center", fontsize=8.0, fontweight="bold")
         ax.set_xlabel("5-Fold Stratified OOF RMSE (minutes, lower is better)")
         ax.set_title("Navapur Food Delivery Time — End-to-End 5-Fold CV Progression")
-        ax.set_xlim(0, max(vals) + 2.2)
+        ax.set_xlim(0, max(vals) + 2.8)
         ax.invert_yaxis()
         ax.grid(axis="x", alpha=0.3)
         plt.tight_layout()
