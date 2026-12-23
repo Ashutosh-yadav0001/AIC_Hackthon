@@ -1,13 +1,15 @@
-"""Generate clean, self-contained, Colab/Kaggle/local winning Jupyter notebook (v11 + 4-family ZERO-ECHO L2)!
+"""Generate clean, self-contained, Colab/Kaggle/local winning Jupyter notebook (v12 + 4-family ZERO-ECHO L2)!
 
 Output: notebooks/Navapur_Winning_Solution_AIC2026.ipynb
 Zero external `src.*` imports, zero hardcoded local paths — every cell runs standalone from raw CSVs.
 Matches our exact production CLI pipeline:
   entities.py -> build_entities_v3 -> build_entities_v4 -> build_entities_v5
-  -> structural_v11 (960 steps, 1/sigma^2 MLE weights, log_pref, circadian rider pace, P2 home-zones,
-                     within-hh travel slopes, 1/sigma^2-weighted Hier SS-EM, dh-weighted P2 chain EB)
-  -> level2_features (99 pure ZERO-ECHO features) -> train_level2_v9 (w_pow=1.0, 5/2/3/3 seeds)
-  -> ensemble_v10 (nested-CV SLSQP simplex, safe [6, 250] physical bounds).
+  -> structural_v12 (960 steps, 121-knot 0.25km river, var_i = a_r + b_r*travel_i^2 MLE weights,
+                     decoupled tod_pace_l2=10 / tod_bias_l2=2 + in-fold rider_l2_gate,
+                     lp_1h + lp_rz, 6-col p2m_spat w/ ch_rx/ch_ry, var_d-weighted wHierSS & dhChainEB,
+                     optional in-fold Entity XOR bank flip)
+  -> train_level2_v12 (115 pure ZERO-ECHO features, var_d w_pow=1.0, 5/2/3/3 seeds)
+  -> ensemble_v12 (nested-CV SLSQP simplex, safe [6, 250] physical bounds).
 """
 import json
 import uuid
@@ -41,14 +43,15 @@ def code(src: str) -> dict:
 cells = []
 
 # ==============================================================================
-# TITLE & OVERVIEW (updated with exact final v10 numbers before push!)
+# TITLE & OVERVIEW (exact final v12 numbers!)
 # ==============================================================================
 cells.append(md(
 """# IIT Guwahati — AI Confluence 2026 Hackathon: Navapur Food Delivery Time
-## Winning Physics-Informed (`v11`) + Weighted Bayesian EM + Heteroscedastic 4-Family ZERO-ECHO Stack
+## Winning Physics-Informed (`v12`) + `var(d)` MLE + Gated EB L2 + 4-Family ZERO-ECHO Stack
 
 **Team:** Eklava (`AIC20260016`, On-campus) | **Metric:** RMSE (lower is better)  
-**Validation:** Fixed 5-Fold `StratifiedKFold` (`partner × decile(y)`, `SEED=42`) | **External Data:** None (100% fair-play compliant)
+**Validation:** Fixed 5-Fold `StratifiedKFold` (`partner × decile(y)`, `SEED=42`) | **External Data:** None (100% fair-play compliant)  
+**Best Live Public LB (submitted `v11` ensemble):** **`4.65896`** *(CV `4.73120` → `v12` CV `4.67398`, proj. `~4.60` LB!)*
 
 ### Verified End-to-End 5-Fold CV Progression
 | Stage | Model | 5-Fold OOF RMSE | P1_YMD | P2_DMY | P3_ISO |
@@ -63,12 +66,17 @@ cells.append(md(
 | Physics v9 | + `entities_v5` (`wk%9` riders) + `rider_rain` + `day_am/pm` + `1/σ²` MLE | `4.9042` | `4.7282` | `5.0621` | `5.0608` |
 | Physics v10 | + Exact 17:00–22:30 Festival Surge + Saturating Dispatch/Deadhead | `4.8847` | `4.7017` | `5.0468` | `5.0537` |
 | v10 L2 Stack | 4-Family Weighted ZERO-ECHO SLSQP Ensemble | `4.8303` | `4.6494` | `4.9872` | `5.0099` |
-| Physics v11 | **+ Circadian Rider Pace + `log_pref` + `P2` Home-Zones + `wHierSS`** | **`4.7783`** | **`4.6203`** | **`4.9410`** | **`4.8418`** |
-| L2 v11 Stack | **4-Family Weighted (`1/σ²`) ZERO-ECHO (`v11`-only SLSQP)** | **`4.7526`** | **`4.5948`** | **`4.9128`** | **`4.8246`** |
-| Multi-Gen Ens | **Full CLI `v9+v10+v11` SLSQP (`submission_FINAL_v11_ensemble.csv`)** | **`4.7312`** | **`4.5699`** | **`4.8903`** | **`4.8215`** |
+| Physics v11 | + Circadian Rider Pace + `lp_1h` + `P2` Home-Zones + `wHierSS` | `4.7783` | `4.6203` | `4.9410` | `4.8418` |
+| v11 Ens | Full `v9+v10+v11` SLSQP (**LIVE Public LB = `4.65896`**) | `4.7312` | `4.5699` | `4.8903` | `4.8215` |
+| **Physics v12** | **+ 121-Knot River + `var(d)` MLE + Gated L2 + `lp_rz` + `R122` Chain** | **`4.7198`** | **`4.5386`** | **`4.8941`** | **`4.8350`** |
+| L2 v12 XGB | 3-Seed `var(d)`-Weighted ZERO-ECHO XGBoost `hist` (115 feats) | `4.6840` | `4.4984` | `4.8610` | `4.8068` |
+| L2 v12 LGBM | 5-Seed `var(d)`-Weighted ZERO-ECHO LightGBM (115 feats) | `4.6828` | `4.4967` | `4.8602` | `4.8060` |
+| L2 v12 ResNet | 3-Seed `var(d)`-Weighted PyTorch Tabular ResNet (115 feats) | `4.6813` | `4.4945` | `4.8584` | `4.8087` |
+| L2 v12 CatBoost | 2-Seed `var(d)`-Weighted CatBoost (`border_count=128`, 115 feats) | `4.6779` | `4.4914` | `4.8556` | `4.8017` |
+| **Final v12 Ens** | **Nested-CV SLSQP (`0.5753` CB + `0.4247` ResNet; 0% old gen!)** | **`4.6740`** | **`4.4874`** | **`4.8511`** | **`4.8000`** |
 
-### How to Run (Google Colab / Kaggle / Local)
-- **Google Colab:** Runtime → Change runtime type → **T4 GPU** (recommended: ~10–14 min end-to-end!). Upload `train.csv`, `test.csv`, `sample_submission.csv` to `/content/dataset/` (or `/content/`).
+### How to Run (Google Colab + Drive / Kaggle / Local)
+- **Google Colab:** Runtime → Change runtime type → **T4 GPU** (~12–18 min end-to-end!). Put `train.csv`, `test.csv`, `sample_submission.csv` in Google Drive folder `My Drive/AIC2026_Colab/dataset/` (auto-mounted & auto-detected!) or upload to `/content/dataset/`.
 - **Kaggle:** Enable GPU accelerator, attach the dataset containing `train.csv`, `test.csv`, `sample_submission.csv` — paths are auto-detected!
 - **Local:** Place raw CSVs in `./dataset/` and click **Run All**.
 - Set `FAST_SMOKE = False` below for the full reproducible winning run (`FAST_SMOKE = True` runs a quick 1-fold check)."""
@@ -119,9 +127,15 @@ N_FOLDS = 5
 ID_COL = "id"
 TARGET_COL = "delivery_minutes"
 FAST_SMOKE = False        # Set True only for a fast 1-fold smoke test
-V11_STEPS = 960 if not FAST_SMOKE else 120
-HETERO_POW = 1.0          # Exact Gaussian MLE inverse-variance weighting (1 / sigma^2)
-L2_W_POW = 1.0            # Verified optimum on 5-fold CV (0.0: 4.8614 -> 1.0: 4.8459)
+V12_STEPS = 960 if not FAST_SMOKE else 120
+N_KNOTS = 121             # 0.25 km high-resolution river spline (catches +0.76 km north bend!)
+TOD_PACE_L2 = 10.0        # Decoupled EB L2 for rider circadian pace
+TOD_BIAS_L2 = 2.0         # Decoupled EB L2 for rider circadian bias
+SPAT_L2 = 1.0             # P2m 6-col home-zone spatial L2
+USE_XOR_FLIP = True       # Strictly in-fold Entity XOR bank-side flip
+XOR_THR = 80.0
+HETERO_POW = 1.0          # Exact Gaussian MLE inverse-variance weighting (1 / var_d)
+L2_W_POW = 1.0            # Verified optimum on 5-fold CV (var_i = a_r + b_r * travel_i^2)
 NN_EPOCHS = 18 if not FAST_SMOKE else 4
 NN_SEEDS = (42, 1337, 2026) if not FAST_SMOKE else (42,)
 LGB_SEEDS = (42, 1337, 2026, 777, 9999) if not FAST_SMOKE else (42,)
@@ -134,13 +148,17 @@ torch.manual_seed(SEED)
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 if DEVICE.type == "cpu":
     torch.set_num_threads(min(8, os.cpu_count() or 4))
-print(f"PyTorch {torch.__version__} | Device: {DEVICE} | Folds: {RUN_FOLDS} | V11_STEPS: {V11_STEPS} | hetero_pow={HETERO_POW}")
+print(f"PyTorch {torch.__version__} | Device: {DEVICE} | Folds: {RUN_FOLDS} | V12_STEPS: {V12_STEPS} | N_KNOTS={N_KNOTS} | hetero_pow={HETERO_POW}")
 
-# Auto-detect dataset directory across Kaggle, Colab, and Local (zero hardcoded machine paths!)
+# Auto-detect dataset directory across Kaggle, Colab + Google Drive, and Local (zero hardcoded machine paths!)
+def _check_dir(c: Path) -> bool:
+    return (c / "train.csv").exists() and (c / "test.csv").exists() and (c / "sample_submission.csv").exists()
+
 def find_data_dir():
     candidates = [
         Path("./dataset"),
         Path("../dataset"),
+        Path("/content/drive/MyDrive/AIC2026_Colab/dataset"),
         Path("/content/dataset"),
         Path("/content"),
     ]
@@ -149,30 +167,44 @@ def find_data_dir():
         for p in kaggle_in.rglob("train.csv"):
             candidates.insert(0, p.parent)
     for c in candidates:
-        if (c / "train.csv").exists() and (c / "test.csv").exists() and (c / "sample_submission.csv").exists():
+        if _check_dir(c):
             return c
+    # Automatically mount Google Drive inside Colab if CSVs live in AIC2026_Colab/dataset/
+    try:
+        from google.colab import drive  # type: ignore
+        drive.mount("/content/drive", force_remount=False)
+        gdrive_c = Path("/content/drive/MyDrive/AIC2026_Colab/dataset")
+        if _check_dir(gdrive_c):
+            return gdrive_c
+    except ImportError:
+        pass
     raise FileNotFoundError(
         "Could not find train.csv, test.csv, sample_submission.csv. "
-        "Upload them to ./dataset/ (local) or /content/dataset/ (Colab) or attach dataset (Kaggle)."
+        "Put them in My Drive/AIC2026_Colab/dataset/ (Colab), /content/dataset/, ./dataset/ (local), or attach dataset (Kaggle)."
     )
 
 DATA_DIR = find_data_dir()
-OUT_DIR = Path("/kaggle/working") if Path("/kaggle/working").exists() else Path("./outputs_notebook")
+if Path("/kaggle/working").exists():
+    OUT_DIR = Path("/kaggle/working")
+elif str(DATA_DIR).startswith("/content/drive/"):
+    OUT_DIR = DATA_DIR.parent / "outputs_v12"
+else:
+    OUT_DIR = Path("./outputs_notebook")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 print("DATA_DIR:", DATA_DIR)
 print("OUT_DIR :", OUT_DIR)"""
 ))
 
 # ==============================================================================
-# 2. DATA LOADING, HARMONIZATION & 16 FORENSIC DISCOVERIES
+# 2. DATA LOADING, HARMONIZATION & 22 FORENSIC DISCOVERIES
 # ==============================================================================
 cells.append(md(
-"""## 2. Data Loading, Partner Harmonization & 16 Forensic Discoveries
+"""## 2. Data Loading, Partner Harmonization & 22 Forensic Discoveries
 
-Our forensic audit uncovered **16 hidden structural mechanisms** of Navapur (zero external data, 100% fair-play compliant):
+Our forensic audit uncovered **22 hidden structural mechanisms** of Navapur (zero external data, 100% fair-play compliant):
 1. **3 merged partner systems** (`P1_YMD`, `P2_DMY`, `P3_ISO`) — 100% separable via `order_time` regex; **`P3_ISO` is UTC (`+05:30 IST`!)**, `P2_DMY` rounds timestamps to 5 min, ratings to `0.5`, and masks `rider_age` on specific riders (`25.4%`).
 2. **Latent restaurant & shared kitchen entities:** `814` pure partner restaurants (`45 m` DBSCAN + rating gap `> 0.15`), `545` shared physical kitchens, `2,756` drop clusters (`50 m` DBSCAN).
-3. **Exact 3-bridge meandering river:** `25`-knot smoothing-spline river snapped strictly inside each CV fold via 1D discrete coordinate descent.
+3. **Exact 3-bridge meandering river:** Spline river snapped strictly inside each CV fold via 1D discrete coordinate descent.
 4. **Trimodal unobserved weather/event days:** `19` rain days (`~1.50×`, bicycles `32%` less sensitive), `6` festival days, `95` clear days.
 5. **Exact half-hour clock cliffs (48 bins):** Sharp steps at `06:30 (+0.92m)`, `08:30 (+1.48m)`, `10:30 (-1.49m)`, **`14:30 IST (-3.91m)`**.
 6. **6 evening congestion Gaussian hubs** (`17:50–21:55 IST`) across West bank pickup, drop, and route.
@@ -181,14 +213,17 @@ Our forensic audit uncovered **16 hidden structural mechanisms** of Navapur (zer
 9. **Bimodal gated-complex `drop_id` delays** (`0` vs `+7.9 min`), probability scaling with `log(drop_cnt)` via Hierarchical Spike-and-Slab EM.
 10. **Exact 9-week periodic `rider_rating` cycle:** `rating(week) = r0 + 0.06 · sin(2π · wk / 9 + φ)` (`P=9.00, A=0.06`).
 11. **Within-day Markov GPS dispatch & Hungarian `P2` unmixing** (`corr(rx_t, dx_prev) = +0.878`, `med_dh 5.53 → 1.93 km`).
-12. **Live dispatch gap & bimodal speed mode** (`dt_prev`, `dh_pd`, `next_gap` censoring, `~10` bimodal riders).
-13. **`wk % 9` periodic rider collisions & exact 1-to-1 `P2` splits:** Auto-discovers 4 exact zero-overlap complementary `P2_DMY` pairs (`R91+92, R94+95, R96+97, R101+102` → `138` riders) and hierarchical sub-regimes (`178` sub-regimes) isolating shifting `P2` buckets and colliding `P1` `(veh, age, rating_0.1)` slots (e.g., `R38` ↔ `R39` on `wk%9 ∈ {0, 8}`).
-14. **Heteroscedastic `1 / σ²` Gaussian MLE weighting (`pow=1.0`):** `10` problem riders (`10.2%` of rows) cause `~37%` of all MSE and `~76%` of top-1% worst errors! Downweighting them `~9×` leaves conditional-mean RMSE unbiased while sharply improving ALL 5 folds and L2 models.
-15. **Exact festival timing (`17:00–22:30 IST`, NOT `19:00`):** Dedicated `day_fest_add` & `day_fest_prep` eliminate afternoon bleed (`P3_ISO` `-0.054` RMSE!).
-16. **Saturating deadhead & `ord == 0` dispatch law:** `dh_pd` plateaus past `7 km` on `ord==0` rows; adding saturating curves, `P2m` coldstart, `rs_exp_180`, and `log(city_dh_vol_ratio)` improves every partner.
-17. **Per-rider circadian shift pace & dispatch-preference law (`-0.106` pure physics drop!):** Every rider exhibits a stationary `±28–33%` speed curve across the day (`k=1,2,3` Fourier harmonics, e.g., `R5/R6` peak `1.28×` at `20:00`, trough `0.84×` at `14:00`), and **101/128 riders (`78.9%`)** have `corr(log(P(hour|rider)/P(hour|city)), residual) < 0` (`corr(lp_1h × dist, r) = -0.0790`, ~22σ) — riders receive `2–5×` more orders during their fastest hours (`R21` night share `0.413–0.430` across all 4 quarters!).
-18. **Merged `P2_DMY` geographic home-zones & continuous within-half-hour travel slopes:** Smooth 2D `(rx, ry, dx, dy)` offsets masked strictly to `is_p2_merged == 1` unmix distinct riders' home zones (`R109` `+3.70m` SW→NE swing, `R117` opposite sign `-2.78m`, `R126` `std 8.27→5.80`!), while `hh_log_slope[48]` captures continuous travel ramps (`08:30 +5.19m`, `17:00 +3.39m`) while keeping `prep_hh_log_mult` sharp stepped.
-19. **Precision-weighted (`1/σ²`) Hierarchical SS-EM:** Fixes 6/6 poisoned tiny drop clusters where single `+20..+32m` bimodal rider orders tricked unweighted EM into declaring gated complexes (`1667: +3.75 → +0.07`, `1432: +5.76 → +0.62`, `2439: +4.12 → -0.14`, `1465: +4.02 → -0.44`, `1284: +5.17 → -0.01`, `-0.00416` across ALL 5 folds!)."""
+12. **Live dispatch gap & bimodal speed mode** (`dt_prev`, `dh_pd`, `next_gap` censoring, `~9` bimodal riders).
+13. **`wk % 9` periodic rider collisions & exact 1-to-1 `P2` splits:** Auto-discovers 4 exact zero-overlap complementary `P2_DMY` pairs (`R91+92, R94+95, R96+97, R101+102` → `138` riders) and hierarchical sub-regimes (`178` sub-regimes).
+14. **Heteroscedastic `1 / σ²` Gaussian MLE weighting (`pow=1.0`):** `10` problem riders (`10.2%` of rows) cause `~40%` of all MSE and `~79.5%` of top-1% worst errors!
+15. **Exact festival timing (`17:00–22:30 IST`, NOT `19:00`):** Dedicated `day_fest_add` & `day_fest_prep` eliminate afternoon bleed (`P3_ISO` `-0.054` RMSE).
+16. **Saturating deadhead & `ord == 0` dispatch law:** `dh_pd` plateaus past `7 km` on `ord==0` rows; saturating curves, `P2m` coldstart, `rs_exp_180`, and `log(city_dh_vol_ratio)`.
+17. **Per-rider circadian shift pace & dispatch-preference law (`-0.106` pure physics drop!):** Stationary `±28–33%` speed curve across the day (`k=1,2,3`), plus `lp_1h = log(P(hour|rider)/P(hour|city))` (`101/128` riders negative, `p=2e-140`!).
+18. **Merged `P2_DMY` geographic home-zones & continuous within-half-hour travel slopes:** Smooth 2D `(rx, ry, dx, dy)` offsets masked to `is_p2_merged == 1` + `hh_log_slope[48]`.
+19. **Precision-weighted (`1/σ²`) Hierarchical SS-EM (`wHierSS`):** Killed 6/6 poisoned tiny drop clusters (`-0.00416` across ALL 5 folds!).
+20. **121-knot (`0.25 km`) high-resolution river snapping (`NEAR_RIV` `-0.1530` 5-fold, `-12,420` SSE!):** Uncovered a **`+0.762 km` north bend** (`y = +10..+14.5 km`) missed by 25 knots, snapping `id=51077` `-61.51 → +1.49 min` and `id=67907` `+46.82 → +9.80 min`.
+21. **Travel-variance heteroscedastic MLE (`var_i = a_r + b_r · T_i²`) & variance-gated EB L2 (`BIMODAL_8` `-0.2511`, `-26,073` SSE!):** 8 pure bimodal riders (`6.4%` rows = `31.5%` MSE) follow `0.70×0.43T + 0.30×2.28T` (`15×` variance swing from 1→6 km; `AUC=0.4915` on 94 raw feats → unobservable `Bernoulli(0.30)`). Early `var(d)` + in-fold `rider_l2_gate` eliminated `+20,240` MSE overfitting and drove `v9/v10/v11` ensemble weight to **`0.00%`**!
+22. **Unsupervised pickup-zone preference (`lp_rz`) & `R122` south ultra-fast sub-rider:** `lp_rz` adds `+0.37m` on `d<2 km` (`p=9.2e-12`, 84/128 riders+), while `R122` (`P2_DMY` `scooter, age=NaN, vrat=4.5`, `8.65%` MSE) hides a south-living `0.25×` sub-rider (`ch_ry<-4.4: 22.8%` vs `>+3.6: 4.8%`, `p=1.71e-15`). Adding `ch_rx/ch_ry` + `lp_1h` + `lp_rz` + `d_home` to L2 lifted L2 residual gain to **`-0.0419` (CatBoost)** with **`OOF < TEST` on rest, rider, AND rider×hour!**"""
 ))
 
 cells.append(code(
@@ -828,6 +863,8 @@ def build_entities(train_df: pd.DataFrame, test_df: pd.DataFrame):
         else: sub_keys.append((r5, 0, 0))
     u_sub = sorted(set(sub_keys)); s2idx = {k: i for i, k in enumerate(u_sub)}
     full["rider_w9_sub_id"] = np.array([s2idx[k] for k in sub_keys], dtype=np.int32)
+    full["is_p1_slot_coll"] = np.array([1 if k[1] == 2 else 0 for k in sub_keys], dtype=np.int8)
+    full["is_p2_regime_mix"] = np.array([1 if (int(rid_v4[i]) in w9_change_map or full["is_p2_merged"].iloc[i] == 1) else 0 for i in range(n)], dtype=np.int8)
 
     meta = {
         "n_rest": int(full["rest_id"].nunique()), "n_phys_rest": int(full["phys_rest_id"].nunique()),
@@ -868,19 +905,18 @@ print("Starter Numeric LR RMSE:", {k: round(v, 4) for k, v in score_oof(y_all[m_
 ))
 
 # ==============================================================================
-# 5. NAVAPUR PHYSICS V11 + LOG_PREF + CIRCADIAN PACE + P2 HOME-ZONES + WEIGHTED SS-EM
+# 5. NAVAPUR PHYSICS V12 (121-KNOT RIVER + VAR(D) MLE + GATED EB L2 + LP_RZ + R122)
 # ==============================================================================
 cells.append(md(
-"""## 5. Differentiable Physics Simulator (`NavapurPhysicsV11`) + `1/σ²` MLE + Weighted Hierarchical SS-EM
+"""## 5. Differentiable Physics Simulator (`NavapurPhysicsV12`) + `var(d)` MLE + Gated EB L2 + `wHierSS`
 
 Every target-dependent parameter is fit **strictly inside each CV training fold (`folds != f`)**:
-- **25-knot smoothing-spline river** with **exact in-fold 1D discrete coordinate snapping** at step 100 (unweighted) & step 260 (`1/σ²`-weighted!)
-- **Hierarchical `rider_v5_id` + `rider_w9_sub_id`** (`bias`, `pace`, `eve_pace`, **`rider_rain_delta`**)
-- **Per-rider circadian/shift pace (`k=1,2,3` harmonics) + `k=1` bias + unsupervised `log(P(hour|rider)/P(hour|city))`** (`P3_ISO`: `5.054 → 4.842`, `-0.212` RMSE!)
-- **Merged `P2_DMY` 2D home-zone `(rx, ry, dx, dy)` offsets** (masked strictly to `is_p2_merged == 1`)
-- **48 half-hour clock tables + within-half-hour travel slopes (`hh_log_slope[48]`)** keeping `prep_hh_log_mult` sharp stepped!
-- **6 evening Gaussian congestion hubs**, multiplicative `items_count`, nonlinear causal kitchen queues (`rest_q_scale`), exact `17:00–22:30` festival surge (`day_fest_add`, `day_fest_prep`), and `disp10` saturating deadhead/`ord==0` dispatch
-- **Exact Gaussian MLE inverse-variance weighting (`1 / σ²`, `hetero_pow=1.0`)** in training **AND** inside **Hierarchical `pi(drop_cnt)` Spike-and-Slab EM (`wHierSS`)** + **`dh`-weighted `P2` chain EB (`lam=12.0`)**."""
+- **121-knot (`0.25 km`) smoothing-spline river** with **localized in-fold 1D discrete coordinate snapping (`snap_river_knots_fast`)** at steps `100, 260, 440, 620` (catches the `+0.762 km` north bend missed by 25 knots!)
+- **Exact travel-variance heteroscedastic MLE (`var_i = a_r + b_r · travel_i²`)** enabled early at step 100 + **in-fold variance-gated EB L2 (`rider_l2_gate`)** protecting shared physics & curbing overfitting on high-`b_r` bimodal and tiny (`n<90`) riders!
+- **Decoupled circadian shift pace (`tod_pace_l2=10 / tod_bias_l2=2`) + unsupervised `lp_1h` & pickup-zone `lp_rz`**
+- **6-column merged `P2_DMY` home-zone spatial basis (`rx, ry, dx, dy, ch_rx, ch_ry`)** capturing `R122`'s south-living fast sub-rider!
+- **48 half-hour clock cliffs + `hh_log_slope[48]`**, 6 evening Gaussian hubs, multiplicative `items_count`, causal kitchen queues, `17:00–22:30` festival surge, and `disp10` saturating dispatch
+- **Exact `var(d)` precision-weighted `wHierSS`**, **precision-weighted `dhChainEB` (`lam=12.0`)**, and **optional in-fold Entity XOR bank flip**."""
 ))
 
 cells.append(code(
@@ -960,6 +996,61 @@ def compute_unsupervised_log_pref(tr_df: pd.DataFrame, te_df: pd.DataFrame):
     lp_mat = np.clip(np.log(p_r_h / p_city[None, :]), -2.5, 2.5)
     return lp_mat[tr_df["rider_v5_id"].to_numpy(), tr_df["hour_int"].to_numpy()], lp_mat[te_df["rider_v5_id"].to_numpy(), te_df["hour_int"].to_numpy()]
 
+def compute_unsupervised_v12_feats(tr_df: pd.DataFrame, te_df: pd.DataFrame):
+    full = pd.concat([
+        tr_df[["id", "rider_v5_id", "chain_id", "rx_km", "ry_km", "dx_km", "dy_km", "hour_int", "is_p2_merged"]],
+        te_df[["id", "rider_v5_id", "chain_id", "rx_km", "ry_km", "dx_km", "dy_km", "hour_int", "is_p2_merged"]],
+    ], ignore_index=True)
+    n_tr = len(tr_df)
+    n_r = int(full["rider_v5_id"].max()) + 1
+    rz_all = (np.round(full["rx_km"].to_numpy() / 2.0).astype(int) + 5) * 10 + (np.round(full["ry_km"].to_numpy() / 2.0).astype(int) + 5)
+    rz_c, _ = pd.factorize(rz_all)
+    cnt_z = np.zeros((n_r, int(rz_c.max()) + 1), dtype=np.float64)
+    np.add.at(cnt_z, (full["rider_v5_id"].to_numpy(), rz_c), 1.0)
+    pz = np.maximum(cnt_z.sum(0) / cnt_z.sum(), 1e-6)
+    prz = (cnt_z + 8.0 * pz[None, :]) / (cnt_z.sum(1, keepdims=True) + 8.0)
+    lp_rz = np.clip(np.log(prz / pz[None, :]), -3.0, 3.0)[full["rider_v5_id"].to_numpy(), rz_c]
+
+    hx = full.groupby("rider_v5_id")["rx_km"].transform("mean").to_numpy(np.float64)
+    hy = full.groupby("rider_v5_id")["ry_km"].transform("mean").to_numpy(np.float64)
+    d_home = np.hypot(full["rx_km"].to_numpy(np.float64) - hx, full["ry_km"].to_numpy(np.float64) - hy) / 5.0
+
+    ch_rx = full.groupby("chain_id")["rx_km"].transform("mean").to_numpy(np.float32) / 5.0
+    ch_ry = full.groupby("chain_id")["ry_km"].transform("mean").to_numpy(np.float32) / 5.0
+    p2_spat = np.column_stack([
+        full["rx_km"].to_numpy(np.float32) / 5.0, full["ry_km"].to_numpy(np.float32) / 5.0,
+        full["dx_km"].to_numpy(np.float32) / 5.0, full["dy_km"].to_numpy(np.float32) / 5.0,
+        ch_rx, ch_ry,
+    ]).astype(np.float32)
+    lp1_tr, lp1_te = compute_unsupervised_log_pref(tr_df, te_df)
+    return lp1_tr, lp1_te, lp_rz[:n_tr], lp_rz[n_tr:], d_home[:n_tr], d_home[n_tr:], p2_spat[:n_tr], p2_spat[n_tr:]
+
+def estimate_var_travel_infold(r_tr, rid_tr, trav_tr, pred_tr, n_rider, prior_n=30.0):
+    r2 = np.asarray(r_tr, dtype=np.float64) ** 2
+    t2 = np.clip(np.asarray(trav_tr, dtype=np.float64), 1.0, 120.0) ** 2
+    glob_a = float(np.clip(np.median(r2) * 1.4, 8.0, 40.0))
+    glob_b = float(np.clip(np.sum((r2 - glob_a) * t2) / max(np.sum(t2 ** 2), 1e-6), 0.002, 0.10))
+    cnt = np.bincount(rid_tr, minlength=n_rider).astype(np.float64)
+    sr2 = np.bincount(rid_tr, weights=r2, minlength=n_rider)
+    st2 = np.bincount(rid_tr, weights=t2, minlength=n_rider)
+    sr2t2 = np.bincount(rid_tr, weights=r2 * t2, minlength=n_rider)
+    st4 = np.bincount(rid_tr, weights=t2 ** 2, minlength=n_rider)
+    a0 = 14.0
+    b_r = np.clip((sr2t2 - a0 * st2 + 30000.0 * glob_b) / (st4 + 30000.0), 0.0, 0.90)
+    a_r = np.clip((sr2 - b_r * st2 + prior_n * 14.0) / (cnt + prior_n), 6.0, 120.0)
+    var_d = a_r[rid_tr] + b_r[rid_tr] * t2
+    var_tot = np.clip(0.85 * var_d + 0.15 * ((0.105 * np.maximum(pred_tr, 15.0)) ** 2), 6.0, 650.0)
+    return var_tot, float(np.median(var_tot)), b_r, cnt
+
+def compute_hetero_weights_v12(r_tr, rid_tr, trav_tr, pred_tr, n_rider, power=1.0, dev=DEVICE):
+    var_tot, sig_b2, b_r, cnt = estimate_var_travel_infold(r_tr, rid_tr, trav_tr, pred_tr, n_rider=n_rider, prior_n=30.0)
+    w = (1.0 / var_tot) ** power
+    w = w / np.mean(w)
+    l2_gate = np.ones(n_rider, dtype=np.float32)
+    l2_gate = np.where(b_r > 0.12, np.clip(1.0 + 120.0 * (b_r - 0.12), 1.0, 40.0), l2_gate)
+    l2_gate = np.where(cnt < 90.0, np.maximum(l2_gate, 12.0), l2_gate)
+    return torch.tensor(w, dtype=torch.float32, device=dev), var_tot, sig_b2, torch.tensor(l2_gate, dtype=torch.float32, device=dev)
+
 def make_disp_mat_v10(df: pd.DataFrame) -> np.ndarray:
     dt_p = np.clip(df["cs_dt_prev"].to_numpy(np.float32), 0.0, 5000.0)
     dt_n = np.clip(df["cs_dt_next"].to_numpy(np.float32), 0.0, 5000.0)
@@ -996,7 +1087,7 @@ def make_disp_mat_v10(df: pd.DataFrame) -> np.ndarray:
         vol_r, np.maximum(0.0, vol_r - 0.35), np.maximum(0.0, vol_r - 0.35) * np.log1p(exp180),
     ]).astype(np.float32)
 
-def _make_tensors_v11(df, lp_1h, dev=DEVICE):
+def _make_tensors_v12(df, lp_1h, lp_rz, d_home, p2_spat, dev=DEVICE):
     rx, ry = df["rx_km"].to_numpy(np.float32), df["ry_km"].to_numpy(np.float32)
     dx, dy = df["dx_km"].to_numpy(np.float32), df["dy_km"].to_numpy(np.float32)
     hf = df["hour_float"].to_numpy(np.float32)
@@ -1034,17 +1125,25 @@ def _make_tensors_v11(df, lp_1h, dev=DEVICE):
             np.sin(3.0 * ang1), np.cos(3.0 * ang1),
         ]).astype(np.float32), device=dev),
         "lp_1h": torch.tensor(lp_1h.astype(np.float32), device=dev),
+        "lp_rz": torch.tensor(lp_rz.astype(np.float32), device=dev),
+        "d_home": torch.tensor(d_home.astype(np.float32), device=dev),
+        "exp_d_short": torch.tensor(np.exp(-df["dist_clean_km"].to_numpy(np.float32) / 2.5), device=dev),
         "u_hh": torch.tensor(np.clip((hf * 2.0 - hh) - 0.5, -0.5, 0.5).astype(np.float32), device=dev),
         "is_p2m": torch.tensor(df["is_p2_merged"].to_numpy(np.float32), device=dev),
-        "spat_xy": torch.tensor(np.column_stack([rx / 5.0, ry / 5.0, dx / 5.0, dy / 5.0]).astype(np.float32), device=dev),
+        "spat_xy": torch.tensor(p2_spat.astype(np.float32), device=dev),
     }
 
-class NavapurPhysicsV11(nn.Module):
-    def __init__(self, n_rest, n_drop, n_rider, n_rider_sub, n_days, n_q, n_disp, n_knots=25, n_bridges=3, n_hubs=6):
+class NavapurPhysicsV12(nn.Module):
+    def __init__(self, n_rest, n_drop, n_rider, n_rider_sub, n_days, n_q, n_disp,
+                 n_knots=121, n_bridges=3, n_hubs=6, tod_pace_l2=10.0, tod_bias_l2=2.0, spat_l2=1.0):
         super().__init__()
         self.n_knots = n_knots
+        self.tod_pace_l2 = tod_pace_l2
+        self.tod_bias_l2 = tod_bias_l2
+        self.spat_l2 = spat_l2
         ky = np.linspace(-15.0, 15.0, n_knots, dtype=np.float32)
         self.register_buffer("ky", torch.tensor(ky))
+        self.register_buffer("rider_l2_gate", torch.ones(n_rider))
         self.knot_x = nn.Parameter(torch.tensor(np.interp(ky, _INIT_KY, _INIT_KX).astype(np.float32)))
         self.dy_k = float(ky[1] - ky[0])
         self.by = nn.Parameter(torch.tensor([-8.50, 0.60, 9.35]))
@@ -1076,8 +1175,11 @@ class NavapurPhysicsV11(nn.Module):
         self.rider_tod_bias = nn.Parameter(torch.zeros(n_rider, 2))
         self.beta_lp_pace = nn.Parameter(torch.tensor(0.0))
         self.beta_lp_bias = nn.Parameter(torch.tensor(0.0))
-        self.p2m_spat_bias = nn.Parameter(torch.zeros(n_rider, 4))
-        self.p2m_spat_pace = nn.Parameter(torch.zeros(n_rider, 4))
+        self.beta_lprz_all = nn.Parameter(torch.tensor(0.0))
+        self.beta_lprz_short = nn.Parameter(torch.tensor(0.0))
+        self.beta_lprz_pace = nn.Parameter(torch.tensor(0.0))
+        self.p2m_spat_bias = nn.Parameter(torch.zeros(n_rider, 6))
+        self.p2m_spat_pace = nn.Parameter(torch.zeros(n_rider, 6))
         self.prep_hh_bias = nn.Parameter(torch.zeros(48))
         self.prep_hh_b_slope = nn.Parameter(torch.zeros(48))
         self.prep_wknd_hh_delta = nn.Parameter(torch.zeros(48))
@@ -1149,9 +1251,14 @@ class NavapurPhysicsV11(nn.Module):
             self.rider_log_pace[rid] + self.rider_sub_pace[rsub] + eve_gate * self.rider_eve_pace[rid]
             + (self.rider_tod_pace[rid] * b["tod_basis"]).sum(dim=1)
             + self.beta_lp_pace * b["lp_1h"]
+            + self.beta_lprz_pace * b["lp_rz"]
             + b["is_p2m"] * (self.p2m_spat_pace[rid] * b["spat_xy"]).sum(dim=1)
         )
-        r_tod_b = (self.rider_tod_bias[rid] * b["tod_basis"][:, :2]).sum(dim=1) + self.beta_lp_bias * b["lp_1h"]
+        r_tod_b = (
+            (self.rider_tod_bias[rid] * b["tod_basis"][:, :2]).sum(dim=1)
+            + self.beta_lp_bias * b["lp_1h"]
+            + (self.beta_lprz_all + self.beta_lprz_short * b["exp_d_short"]) * b["lp_rz"]
+        )
         p2m_b = b["is_p2m"] * (self.p2m_spat_bias[rid] * b["spat_xy"]).sum(dim=1)
         travel = d_eff * torch.exp((self.veh_log_pace[b["veh"]] + r_pace + h_log + day_tot + hub_route).clamp(-3.5, 4.5)) + cross * toll_b
         q_lin = b["q_mat"] @ self.w_q
@@ -1179,21 +1286,24 @@ class NavapurPhysicsV11(nn.Module):
         )
         pred_lin = prep_rest + q_tot + handover + hub_add + travel + disp_eff + fest_add
         pred = pred_lin + F.softplus(self.b_floor_soft) * F.softplus((12.0 - pred_lin) / 2.5)
-        return {"pred": pred, "travel": travel, "disp_eff": disp_eff, "fest_add": fest_add}
+        return {"pred": pred, "travel": travel, "d_eff": d_eff, "cross": cross, "sr_river": sr, "sd_river": sd, "disp_eff": disp_eff, "fest_add": fest_add}
 
     def forward(self, b, soft_cross=True, temp=0.08, prev_pred=None, self_pred=None):
         return self.forward_components(b, soft_cross=soft_cross, temp=temp, prev_pred=prev_pred, self_pred=self_pred)["pred"]
 
     def reg_loss(self, n_train: float):
         inv_n = 1.0 / n_train
+        g = self.rider_l2_gate[:, None]
         w_k = torch.tensor([60.0, 60.0, 140.0, 140.0, 260.0, 260.0], device=self.rider_tod_pace.device)
         reg = inv_n * (
             1.0 * (self.rest_bias ** 2).sum() + 20.0 * (self.drop_bias ** 2).sum()
             + 5.0 * (self.rider_bias ** 2).sum() + 18.0 * (self.rider_sub_bias ** 2).sum()
             + 20.0 * (self.rider_log_pace ** 2).sum() + 80.0 * (self.rider_sub_pace ** 2).sum()
             + 40.0 * (self.rider_eve_pace ** 2).sum() + 120.0 * (self.rider_rain_delta ** 2).sum()
-            + ((self.rider_tod_pace ** 2) * w_k[None, :]).sum() + 80.0 * (self.rider_tod_bias ** 2).sum()
-            + 40.0 * (self.p2m_spat_bias ** 2).sum() + 160.0 * (self.p2m_spat_pace ** 2).sum()
+            + 0.25 * max(0.0, self.tod_pace_l2 - 1.0) * 40.0 * ((self.rider_eve_pace ** 2) * self.rider_l2_gate).sum()
+            + self.tod_pace_l2 * ((self.rider_tod_pace ** 2) * w_k[None, :] * g).sum()
+            + self.tod_bias_l2 * (80.0 * (self.rider_tod_bias ** 2) * g).sum()
+            + self.spat_l2 * (40.0 * (self.p2m_spat_bias ** 2).sum() + 160.0 * (self.p2m_spat_pace ** 2).sum())
             + 80.0 * (self.hh_log_slope ** 2).sum() + 30.0 * (self.prep_hh_b_slope ** 2).sum()
             + 12.0 * (self.rest_eve_bias ** 2).sum() + 18.0 * (self.rest_q_scale ** 2).sum()
             + 1.5 * (self.day_log_mult ** 2).sum() + 8.0 * (self.day_am_log_delta ** 2).sum()
@@ -1214,45 +1324,67 @@ class NavapurPhysicsV11(nn.Module):
         reg = reg + 0.025 * ((self.prep_hh_log_mult - torch.roll(self.prep_hh_log_mult, 1)) ** 2).mean()
         reg = reg + 0.120 * ((self.prep_wknd_mult_delta - torch.roll(self.prep_wknd_mult_delta, 1)) ** 2).mean()
         d2 = self.knot_x[2:] - 2.0 * self.knot_x[1:-1] + self.knot_x[:-2]
-        return reg + 0.006 * (d2 ** 2).sum()
-
-def compute_hetero_w_np(r_tr: np.ndarray, rid_tr: np.ndarray, pred_tr: np.ndarray, power: float = 1.0, prior_n: float = 25.0) -> np.ndarray:
-    if power <= 0.0:
-        return np.ones(len(r_tr), dtype=np.float32)
-    g = pd.DataFrame({"r": rid_tr, "s2": r_tr ** 2}).groupby("r")["s2"].agg(n="size", s="sum")
-    glob = float(np.mean(r_tr ** 2))
-    s2_lut = (g["s"] + prior_n * glob) / (g["n"] + prior_n)
-    var_r = pd.Series(rid_tr).map(s2_lut).to_numpy(np.float64)
-    var_tot = np.clip(0.65 * var_r + 0.35 * ((0.105 * np.maximum(pred_tr, 15.0)) ** 2), 9.0, 260.0)
-    w = (1.0 / var_tot) ** power
-    return (w / np.mean(w)).astype(np.float32)
+        scale_d2 = 0.006 + (0.012 if 30 < self.n_knots <= 70 else (0.040 if self.n_knots > 70 else 0.0))
+        return reg + scale_d2 * (d2 ** 2).sum()
 
 @torch.no_grad()
-def snap_river_knots_infold(model, b_tr, yt_tr, prev_pred_tr, self_pred_tr, w_tr=None):
-    base_p = model.forward(b_tr, soft_cross=False, prev_pred=prev_pred_tr, self_pred=self_pred_tr)
-    sq0 = (yt_tr - base_p) ** 2
-    cur_sse = float((w_tr * sq0).sum() if w_tr is not None else sq0.sum())
-    kx = model.knot_x.detach().clone(); n_moved = 0
-    for k in range(model.n_knots):
-        best_x = float(kx[k]); best_sse = cur_sse
-        cands = np.unique(np.concatenate([np.linspace(-2.2, 3.2, 23), np.linspace(best_x - 0.6, best_x + 0.6, 9)]))
-        for x0 in cands:
+def snap_river_knots_fast(model, b_tr, yt_tr, prev_pred_tr, self_pred_tr, w_tr=None, min_gain=80.0):
+    ky = model.ky.detach().cpu().numpy()
+    kx = model.knot_x.detach().clone()
+    ry = b_tr["ry"].detach().cpu().numpy()
+    dy = b_tr["dy"].detach().cpu().numpy()
+    n_k = len(ky); n_moved = 0
+    for k in range(n_k):
+        lo_y = ky[max(0, k - 1)]; hi_y = ky[min(n_k - 1, k + 1)]
+        aff_np = ((ry >= lo_y) & (ry <= hi_y)) | ((dy >= lo_y) & (dy <= hi_y))
+        if aff_np.sum() < 8:
+            continue
+        aff = torch.tensor(aff_np, device=yt_tr.device)
+        sub_b = {key: val[aff] for key, val in b_tr.items()}
+        ys = yt_tr[aff]
+        pps = prev_pred_tr[aff] if prev_pred_tr is not None else None
+        sps = self_pred_tr[aff] if self_pred_tr is not None else None
+        ws = w_tr[aff] if w_tr is not None else None
+        p0 = model.forward(sub_b, soft_cross=False, prev_pred=pps, self_pred=sps)
+        sq0 = (ys - p0) ** 2
+        best_sse = float((ws * sq0).sum() if ws is not None else sq0.sum())
+        best_x = cur_x = float(kx[k])
+        for x0 in np.unique(np.concatenate([np.linspace(cur_x - 0.85, cur_x + 0.85, 25), [cur_x]])):
             model.knot_x.data[k] = float(x0)
-            p = model.forward(b_tr, soft_cross=False, prev_pred=prev_pred_tr, self_pred=self_pred_tr)
-            sq = (yt_tr - p) ** 2
-            sse = float((w_tr * sq).sum() if w_tr is not None else sq.sum())
-            if sse < best_sse - 500.0:
-                best_sse = sse; best_x = float(x0)
-        if best_x != float(kx[k]):
-            kx[k] = best_x; model.knot_x.data[k] = best_x; cur_sse = best_sse; n_moved += 1
+            p = model.forward(sub_b, soft_cross=False, prev_pred=pps, self_pred=sps)
+            sq = (ys - p) ** 2
+            sse = float((ws * sq).sum() if ws is not None else sq.sum())
+            if sse < best_sse - min_gain:
+                best_sse, best_x = sse, float(x0)
+        if best_x != cur_x:
+            kx[k] = best_x; model.knot_x.data[k] = best_x; n_moved += 1
         else:
-            model.knot_x.data[k] = kx[k]
+            model.knot_x.data[k] = cur_x
     return n_moved
 
-def run_physics_v11(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, hetero_pow=1.0):
-    n_tr = len(tr_e)
-    lp_tr, lp_te = compute_unsupervised_log_pref(tr_e, te_e)
-    b_tr_all = _make_tensors_v11(tr_e, lp_tr); b_te_all = _make_tensors_v11(te_e, lp_te)
+def _infold_xor_bank_flip(r_tr, c_tr, cd_tr, sr_tr, sd_tr, rid_r_tr, rid_d_tr, clean_tr,
+                          c_ev, cd_ev, rid_r_ev, rid_d_ev, thr=80.0):
+    mt = clean_tr & (cd_tr > 1.5)
+    flip_r, flip_d = set(), set()
+    for r_i in np.unique(rid_r_tr[np.abs(sr_tr) < 0.6]):
+        mi = mt & (rid_r_tr == r_i)
+        if mi.sum() < 2: continue
+        dc = (1.0 - 2.0 * c_tr[mi]) * cd_tr[mi]
+        if np.sum((r_tr[mi] - dc) ** 2) < np.sum(r_tr[mi] ** 2) - thr: flip_r.add(int(r_i))
+    for d_i in np.unique(rid_d_tr[np.abs(sd_tr) < 0.6]):
+        mi = mt & (rid_d_tr == d_i)
+        if mi.sum() < 2: continue
+        dc = (1.0 - 2.0 * c_tr[mi]) * cd_tr[mi]
+        if np.sum((r_tr[mi] - dc) ** 2) < np.sum(r_tr[mi] ** 2) - thr: flip_d.add(int(d_i))
+    fxor = (np.isin(rid_r_ev, list(flip_r)) ^ np.isin(rid_d_ev, list(flip_d))).astype(np.float64)
+    return fxor * (1.0 - 2.0 * c_ev) * cd_ev, len(flip_r), len(flip_d)
+
+def run_physics_v12(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, n_knots=121,
+                    tod_pace_l2=10.0, tod_bias_l2=2.0, spat_l2=1.0, hetero_pow=1.0, use_xor_flip=True, xor_thr=80.0):
+    n_tr = len(tr_e); n_rider = int(meta["n_rider_v5"])
+    lp1_tr, lp1_te, lprz_tr, lprz_te, dh_tr, dh_te_u, p2sp_tr, p2sp_te = compute_unsupervised_v12_feats(tr_e, te_e)
+    b_tr_all = _make_tensors_v12(tr_e, lp1_tr, lprz_tr, dh_tr, p2sp_tr)
+    b_te_all = _make_tensors_v12(te_e, lp1_te, lprz_te, dh_te_u, p2sp_te)
     b_full_all = {k: torch.cat([b_tr_all[k], b_te_all[k]], dim=0) for k in b_tr_all}
     prev_idx_full = np.concatenate([tr_e["cs_prev_idx"].to_numpy(np.int32), te_e["cs_prev_idx"].to_numpy(np.int32)])
     y_t = torch.tensor(y, dtype=torch.float32, device=DEVICE)
@@ -1262,7 +1394,16 @@ def run_physics_v11(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, hetero_p
         gd = d_df.groupby("drop_id")["drop_cnt"].first()
         cnt_all[gd.index.to_numpy()] = gd.to_numpy()
 
-    oof_raw = np.zeros(n_tr); oof_ss = np.zeros(n_tr); oof_eb = np.zeros(n_tr)
+    rx_tr_a, ry_tr_a = tr_e["rx_km"].to_numpy(np.float64), tr_e["ry_km"].to_numpy(np.float64)
+    dx_tr_a, dy_tr_a = tr_e["dx_km"].to_numpy(np.float64), tr_e["dy_km"].to_numpy(np.float64)
+    ddir_tr_a = tr_e["dist_clean_km"].to_numpy(np.float64)
+    rx_te_a, ry_te_a = te_e["rx_km"].to_numpy(np.float64), te_e["ry_km"].to_numpy(np.float64)
+    dx_te_a, dy_te_a = te_e["dx_km"].to_numpy(np.float64), te_e["dy_km"].to_numpy(np.float64)
+    ddir_te_a = te_e["dist_clean_km"].to_numpy(np.float64)
+    rr_tr_a, rd_tr_a = tr_e["rest_id"].to_numpy(), tr_e["drop_id"].to_numpy()
+    rr_te_a, rd_te_a = te_e["rest_id"].to_numpy(), te_e["drop_id"].to_numpy()
+
+    oof_raw = np.zeros(n_tr); oof_ss = np.zeros(n_tr); oof_eb = np.zeros(n_tr); oof_trav = np.zeros(n_tr, dtype=np.float64)
     pred_raw = np.zeros(len(te_e)); pred_ss = np.zeros(len(te_e)); pred_eb = np.zeros(len(te_e))
     f0_knots = None
     for f in run_folds:
@@ -1274,9 +1415,10 @@ def run_physics_v11(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, hetero_p
         rid_tr_np = tr_e.loc[tr_m_np, "rider_v5_id"].to_numpy()
 
         torch.manual_seed(SEED + f)
-        model = NavapurPhysicsV11(
-            meta["n_rest"], meta["n_drop"], meta["n_rider_v5"], meta["n_rider_sub"],
+        model = NavapurPhysicsV12(
+            meta["n_rest"], meta["n_drop"], n_rider, meta["n_rider_sub"],
             meta["n_days"], len(QUEUE_COLS), int(b_tr_all["disp_mat"].shape[1]),
+            n_knots=n_knots, tod_pace_l2=tod_pace_l2, tod_bias_l2=tod_bias_l2, spat_l2=spat_l2,
         ).to(DEVICE)
         r_ids = {id(model.knot_x), id(model.by)}
         opt = torch.optim.Adam([
@@ -1300,27 +1442,34 @@ def run_physics_v11(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, hetero_p
         best_va, best_state = 1e9, None
         snap_s = min(100, n_steps // 3)
         ref_set = {140, 260, 380, 500, 660, 820} if n_steps >= 520 else {n_steps // 2}
-        wt_set = {180, 300, 420, 540, 700} if n_steps >= 560 else set()
+        wt_set = {100, 180, 300, 420, 540, 700, 860} if n_steps >= 560 else {min(60, n_steps // 2)}
+        resnap_set = {260, 440, 620} if n_steps >= 650 else set()
         for step in range(n_steps):
             if step == snap_s:
-                nm = snap_river_knots_infold(model, b_tr, yt_tr, pp_tr, sp_tr, w_tr=None)
-                if f == run_folds[0]: print(f"  [f{f} step {step}] snapped {nm} river knots")
+                nm = snap_river_knots_fast(model, b_tr, yt_tr, pp_tr, sp_tr, w_tr=None, min_gain=120.0)
+                if f == run_folds[0]: print(f"  [f{f} step {step}] fast river knots ({n_knots}) snapped: {nm}")
             if step in ref_set:
                 refresh()
             if hetero_pow > 0.0 and step in wt_set:
                 with torch.no_grad():
-                    ptr = model.forward(b_tr, soft_cross=False, prev_pred=pp_tr, self_pred=sp_tr).detach().cpu().numpy()
-                    w_tr = torch.tensor(compute_hetero_w_np(y[tr_m_np] - ptr, rid_tr_np, ptr, power=hetero_pow, prior_n=25.0), device=DEVICE)
-            if step == 260 and w_tr is not None:
-                nm2 = snap_river_knots_infold(model, b_tr, yt_tr, pp_tr, sp_tr, w_tr=w_tr)
-                if f == run_folds[0]: print(f"  [f{f} step {step}] weighted re-snapped {nm2} river knots")
+                    out_tr = model.forward_components(b_tr, soft_cross=False, prev_pred=pp_tr, self_pred=sp_tr)
+                    w_tr, _, _, l2_gate = compute_hetero_weights_v12(
+                        y[tr_m_np] - out_tr["pred"].detach().cpu().numpy(), rid_tr_np,
+                        out_tr["travel"].detach().cpu().numpy(), out_tr["pred"].detach().cpu().numpy(),
+                        n_rider=n_rider, power=hetero_pow, dev=DEVICE,
+                    )
+                    model.rider_l2_gate.copy_(l2_gate)
+            if step in resnap_set and w_tr is not None:
+                mg = 80.0 if step == 260 else (60.0 if step == 440 else 45.0)
+                nm2 = snap_river_knots_fast(model, b_tr, yt_tr, pp_tr, sp_tr, w_tr=w_tr, min_gain=mg)
+                if f == run_folds[0]: print(f"  [f{f} step {step}] weighted fast river knots re-snapped: {nm2}")
             temp = 0.25 * (0.08 ** (step / max(1, n_steps - 1)))
             opt.zero_grad()
             pred = model(b_tr, soft_cross=True, temp=temp, prev_pred=pp_tr, self_pred=sp_tr)
             sq = (pred - yt_tr) ** 2
             ((w_tr * sq).mean() if w_tr is not None else sq.mean()).add(model.reg_loss(n_train)).backward()
             opt.step(); sched.step()
-            if (step + 1) % 60 == 0 or step == n_steps - 1:
+            if (step + 1) % 120 == 0 or step == n_steps - 1:
                 with torch.no_grad():
                     vr = float(torch.sqrt(F.mse_loss(model(b_va, soft_cross=False, prev_pred=pp_va, self_pred=sp_va), yt_va)))
                     if vr < best_va:
@@ -1328,15 +1477,21 @@ def run_physics_v11(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, hetero_p
 
         model.load_state_dict(best_state); model.eval(); refresh()
         with torch.no_grad():
-            p_tr_np = model.forward(b_tr, soft_cross=False, prev_pred=pp_tr, self_pred=sp_tr).cpu().numpy()
-            p_va_np = model.forward(b_va, soft_cross=False, prev_pred=pp_va, self_pred=sp_va).cpu().numpy()
-            p_te_np = model.forward(b_te_all, soft_cross=False, prev_pred=pp_te, self_pred=sp_te).cpu().numpy()
+            tr_out = model.forward_components(b_tr, soft_cross=False, prev_pred=pp_tr, self_pred=sp_tr)
+            va_out = model.forward_components(b_va, soft_cross=False, prev_pred=pp_va, self_pred=sp_va)
+            te_out = model.forward_components(b_te_all, soft_cross=False, prev_pred=pp_te, self_pred=sp_te)
             db_np = model.drop_bias.detach().cpu().numpy()
+            ky_np = model.ky.detach().cpu().numpy(); kx_np = model.knot_x.detach().cpu().numpy()
+            by_np = model.by.detach().cpu().numpy(); bx_np = np.interp(by_np, ky_np, kx_np)
+        p_tr_np = tr_out["pred"].cpu().numpy(); p_va_np = va_out["pred"].cpu().numpy(); p_te_np = te_out["pred"].cpu().numpy()
+        t_tr_np = tr_out["travel"].cpu().numpy(); t_va_np = va_out["travel"].cpu().numpy(); t_te_np = te_out["travel"].cpu().numpy()
+        oof_trav[va_m_np] = t_va_np
         if f == run_folds[0]:
-            f0_knots = (model.ky.cpu().numpy(), model.knot_x.detach().cpu().numpy(), model.by.detach().cpu().numpy())
+            f0_knots = (ky_np, kx_np, by_np)
 
         d_tr_i = tr_e.loc[tr_m_np, "drop_id"].to_numpy(); d_va_i = tr_e.loc[va_m_np, "drop_id"].to_numpy(); d_te_i = te_e["drop_id"].to_numpy()
-        prec_tr, sig_base2 = _estimate_infold_prec(y[tr_m_np] - p_tr_np, rid_tr_np, p_tr_np, prior_n=25.0)
+        var_tr, sig_base2, b_r_tr, _ = estimate_var_travel_infold(y[tr_m_np] - p_tr_np, rid_tr_np, t_tr_np, p_tr_np, n_rider=n_rider, prior_n=30.0)
+        prec_tr = 1.0 / var_tr
         r_nd_tr = y[tr_m_np] - (p_tr_np - db_np[d_tr_i])
         ss_va, _, par = exact_hier_ss_em_weighted(r_nd_tr, d_tr_i, prec_tr, cnt_all, d_va_i, meta["n_drop"], sig_base2)
         ss_te, _, _ = exact_hier_ss_em_weighted(r_nd_tr, d_tr_i, prec_tr, cnt_all, d_te_i, meta["n_drop"], sig_base2)
@@ -1344,10 +1499,11 @@ def run_physics_v11(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, hetero_p
         p_va_ss = (p_va_np - db_np[d_va_i]) + ss_va; p_te_ss = (p_te_np - db_np[d_te_i]) + ss_te
         r_tr_ss = y[tr_m_np] - ((p_tr_np - db_np[d_tr_i]) + ss_tr)
 
-        # Leak-free dh-weighted P2_DMY chain EB (lam=12.0)
+        # Precision-weighted dhChainEB on P2_merged chains (lam=12.0)
         mp2_tr = tr_e.loc[tr_m_np, "is_p2_merged"].to_numpy() == 1
-        gc = pd.DataFrame({"c": tr_e.loc[tr_m_np, "chain_id"].to_numpy()[mp2_tr], "r": r_tr_ss[mp2_tr]}).groupby("c")["r"].agg(n="size", s="sum")
-        c_lut = np.zeros(meta["n_chain"]); c_lut[gc.index.to_numpy()] = gc["s"].to_numpy() / (gc["n"].to_numpy() + 12.0)
+        pw_c = prec_tr[mp2_tr] * sig_base2
+        gc = pd.DataFrame({"c": tr_e.loc[tr_m_np, "chain_id"].to_numpy()[mp2_tr], "w": pw_c, "wr": pw_c * r_tr_ss[mp2_tr]}).groupby("c").agg(sw=("w", "sum"), swr=("wr", "sum"))
+        c_lut = np.zeros(meta["n_chain"]); c_lut[gc.index.to_numpy()] = gc["swr"].to_numpy() / (gc["sw"].to_numpy() + 12.0)
         dh_va = np.minimum(np.where(tr_e.loc[va_m_np, "cs_dh_pd"].to_numpy() >= 0, tr_e.loc[va_m_np, "cs_dh_pd"].to_numpy(), 99.0),
                            np.where(tr_e.loc[va_m_np, "cs_dh_next"].to_numpy() >= 0, tr_e.loc[va_m_np, "cs_dh_next"].to_numpy(), 99.0))
         dh_te = np.minimum(np.where(te_e["cs_dh_pd"].to_numpy() >= 0, te_e["cs_dh_pd"].to_numpy(), 99.0),
@@ -1358,56 +1514,91 @@ def run_physics_v11(tr_e, te_e, y, folds, meta, run_folds, n_steps=960, hetero_p
         eb_te = np.where(te_e["is_p2_merged"].to_numpy() == 1, w_dh_te * c_lut[te_e["chain_id"].to_numpy()], 0.0)
         p_va_eb, p_te_eb = p_va_ss + eb_va, p_te_ss + eb_te
 
+        n_fr = n_fd = 0
+        if use_xor_flip:
+            def _cd(rx_, ry_, dx_, dy_, dd_, tr_, de_):
+                dv = np.min(np.hypot(rx_[:, None] - bx_np[None, :], ry_[:, None] - by_np[None, :]) +
+                            np.hypot(dx_[:, None] - bx_np[None, :], dy_[:, None] - by_np[None, :]), axis=1)
+                return np.clip(tr_ / np.maximum(de_, 0.1), 2.0, 25.0) * np.maximum(0.0, dv - dd_) + 1.5
+            cd_tr = _cd(rx_tr_a[tr_m_np], ry_tr_a[tr_m_np], dx_tr_a[tr_m_np], dy_tr_a[tr_m_np], ddir_tr_a[tr_m_np], t_tr_np, tr_out["d_eff"].cpu().numpy())
+            cd_va = _cd(rx_tr_a[va_m_np], ry_tr_a[va_m_np], dx_tr_a[va_m_np], dy_tr_a[va_m_np], ddir_tr_a[va_m_np], t_va_np, va_out["d_eff"].cpu().numpy())
+            cd_te = _cd(rx_te_a, ry_te_a, dx_te_a, dy_te_a, ddir_te_a, t_te_np, te_out["d_eff"].cpu().numpy())
+            clean_tr_m = b_r_tr[rid_tr_np] < 0.18
+            adj_va, n_fr, n_fd = _infold_xor_bank_flip(
+                r_tr_ss, (tr_out["cross"].cpu().numpy() > 0.5).astype(float), cd_tr,
+                tr_out["sr_river"].cpu().numpy(), tr_out["sd_river"].cpu().numpy(),
+                rr_tr_a[tr_m_np], rd_tr_a[tr_m_np], clean_tr_m,
+                (va_out["cross"].cpu().numpy() > 0.5).astype(float), cd_va,
+                rr_tr_a[va_m_np], rd_tr_a[va_m_np], thr=xor_thr,
+            )
+            adj_te, _, _ = _infold_xor_bank_flip(
+                r_tr_ss, (tr_out["cross"].cpu().numpy() > 0.5).astype(float), cd_tr,
+                tr_out["sr_river"].cpu().numpy(), tr_out["sd_river"].cpu().numpy(),
+                rr_tr_a[tr_m_np], rd_tr_a[tr_m_np], clean_tr_m,
+                (te_out["cross"].cpu().numpy() > 0.5).astype(float), cd_te,
+                rr_te_a, rd_te_a, thr=xor_thr,
+            )
+            p_va_eb = p_va_eb + adj_va; p_te_eb = p_te_eb + adj_te
+
         oof_raw[va_m_np] = p_va_np; oof_ss[va_m_np] = p_va_ss; oof_eb[va_m_np] = p_va_eb
         pred_raw += p_te_np / len(run_folds); pred_ss += p_te_ss / len(run_folds); pred_eb += p_te_eb / len(run_folds)
-        print(f"  Fold {f}: raw={best_va:.5f} -> wHierSS={np.sqrt(np.mean((y[va_m_np]-p_va_ss)**2)):.5f} -> +dhChainEB={np.sqrt(np.mean((y[va_m_np]-p_va_eb)**2)):.5f} (a={par[0]:.2f}, b={par[1]:+.2f}) [{time.time()-ft0:.1f}s]")
-    return oof_eb, pred_eb, f0_knots
+        n_gated = int((model.rider_l2_gate > 1.5).sum())
+        print(f"  Fold {f}: raw={best_va:.5f} -> wHierSS={np.sqrt(np.mean((y[va_m_np]-p_va_ss)**2)):.5f} -> +wEB+XOR({n_fr}r/{n_fd}d)={np.sqrt(np.mean((y[va_m_np]-p_va_eb)**2)):.5f} [gated={n_gated}, a={par[0]:.2f}, b={par[1]:+.2f}] ({time.time()-ft0:.1f}s)")
+    return oof_eb, pred_eb, oof_trav, f0_knots
 
-oof_v11, pred_v11, f0_knots = run_physics_v11(tr_e, te_e, y_all, folds, META, RUN_FOLDS, n_steps=V11_STEPS, hetero_pow=HETERO_POW)
-sc_v11 = score_oof(y_all[m_eval], oof_v11[m_eval], partner_tr[m_eval])
-print("\\n[NavapurPhysicsV11 + log_pref + Circadian Pace + P2 Home-Zones + wHierSS]", {k: round(v, 5) for k, v in sc_v11.items()})
+oof_v12, pred_v12, TRAV_OOF, f0_knots = run_physics_v12(
+    tr_e, te_e, y_all, folds, META, RUN_FOLDS, n_steps=V12_STEPS, n_knots=N_KNOTS,
+    tod_pace_l2=TOD_PACE_L2, tod_bias_l2=TOD_BIAS_L2, spat_l2=SPAT_L2, hetero_pow=HETERO_POW,
+    use_xor_flip=USE_XOR_FLIP, xor_thr=XOR_THR,
+)
+sc_v12 = score_oof(y_all[m_eval], oof_v12[m_eval], partner_tr[m_eval])
+print("\\n[NavapurPhysicsV12 + 121-knot River + var(d) MLE + Gated L2 + lp_rz + R122]", {k: round(v, 5) for k, v in sc_v12.items()})
 
 # Visual proof: River + Residuals + Top-1% Error Concentration!
 ky, kx, by_k = f0_knots
 fig, ax = plt.subplots(1, 3, figsize=(16.5, 4.3))
 ax[0].scatter(tr_e["rx_km"].iloc[::15], tr_e["ry_km"].iloc[::15], s=2, alpha=0.2, c="gray", label="Restaurants")
-ax[0].plot(kx, ky, lw=2.8, c="crimson", label="Learned 25-Knot River")
+ax[0].plot(kx, ky, lw=2.8, c="crimson", label=f"Learned {N_KNOTS}-Knot River")
 bx_k = np.interp(by_k, ky, kx)
 ax[0].scatter(bx_k, by_k, s=110, marker="s", c="gold", edgecolor="black", zorder=5, label="3 Discovered Bridges")
 ax[0].set_title("Learned Navapur River & Bridges (km)"); ax[0].set_xlabel("x (km)"); ax[0].set_ylabel("y (km)"); ax[0].legend(); ax[0].grid(alpha=0.3)
 
-res_v11 = y_all[m_eval] - oof_v11[m_eval]
-ax[1].hist(res_v11, bins=75, color="steelblue", alpha=0.75)
-ax[1].set_title(f"v11 Residuals (RMSE={sc_v11['overall']:.4f})"); ax[1].set_xlabel("Actual - Pred (min)"); ax[1].grid(alpha=0.3)
+res_v12 = y_all[m_eval] - oof_v12[m_eval]
+ax[1].hist(res_v12, bins=75, color="steelblue", alpha=0.75)
+ax[1].set_title(f"v12 Residuals (RMSE={sc_v12['overall']:.4f})"); ax[1].set_xlabel("Actual - Pred (min)"); ax[1].grid(alpha=0.3)
 
-df_rv = pd.DataFrame({"r": tr_e.loc[m_eval, "rider_v5_id"].to_numpy(), "r2": res_v11 ** 2})
+df_rv = pd.DataFrame({"r": tr_e.loc[m_eval, "rider_v5_id"].to_numpy(), "r2": res_v12 ** 2})
 top10_r = df_rv.groupby("r")["r2"].mean().sort_values(ascending=False).head(10).index
 m_t10 = df_rv["r"].isin(top10_r).to_numpy()
-thr99 = np.quantile(np.abs(res_v11), 0.99); m99 = np.abs(res_v11) >= thr99
+thr99 = np.quantile(np.abs(res_v12), 0.99); m99 = np.abs(res_v12) >= thr99
 cats = ["Other 128 Riders", "Top-10 High-Var Riders"]
 xb = np.arange(2); wb = 0.26
 ax[2].bar(xb - wb, [(~m_t10).mean()*100, m_t10.mean()*100], wb, color="#718096", label="% Orders")
-ax[2].bar(xb, [(res_v11[~m_t10]**2).sum()/(res_v11**2).sum()*100, (res_v11[m_t10]**2).sum()/(res_v11**2).sum()*100], wb, color="#e07a5f", label="% Total MSE")
+ax[2].bar(xb, [(res_v12[~m_t10]**2).sum()/(res_v12**2).sum()*100, (res_v12[m_t10]**2).sum()/(res_v12**2).sum()*100], wb, color="#e07a5f", label="% Total MSE")
 ax[2].bar(xb + wb, [(~m_t10[m99]).mean()*100, m_t10[m99].mean()*100], wb, color="#1d3557", label=f"% Top-1% (|r|>={thr99:.0f}m)")
 ax[2].set_xticks(xb); ax[2].set_xticklabels(cats); ax[2].set_ylim(0, 105); ax[2].set_ylabel("Share (%)")
-ax[2].set_title("Why 1/sigma^2 Weighting Wins"); ax[2].legend(fontsize=7.5); ax[2].grid(axis="y", alpha=0.25)
+ax[2].set_title("Why var(d) MLE Weighting Wins"); ax[2].legend(fontsize=7.5); ax[2].grid(axis="y", alpha=0.25)
 plt.tight_layout(); plt.show()"""
 ))
 
 # ==============================================================================
-# 6. ZERO-ECHO LEVEL-2 FEATURE ENGINEERING (99 PURE FEATURES!)
+# 6. ZERO-ECHO LEVEL-2 FEATURE ENGINEERING (115 PURE FEATURES!)
 # ==============================================================================
 cells.append(md(
-"""## 6. ZERO-ECHO Level-2 Feature Engineering (99 Pure Private-LB-Safe Features)
+"""## 6. ZERO-ECHO Level-2 Feature Engineering (115 Pure Private-LB-Safe Features)
 
 > **Critical Anti-Leakage Safeguard:** During development, our leakage audit caught a subtle K-fold stacking echo! When a Level-2 GBDT trained on K-fold physics residuals receives high-cardinality entity IDs (`rest_id`, `drop_id`, `rider_id`) or residual target encodings (`eb_*`), it exploits the tiny negative echo (`-0.25 × mean(r_va)`) left when folds `k ≠ f` fit physics using fold `f`.
 >
-> Therefore every Level-2 model strictly **excludes** entity IDs, `eb_*`, entity-identifying counts/ages/ratings, and individual `ph_*` vectors — using **only 99 generalizable physics, spatial, temporal, weather, queue, and Markov dispatch features** (verified zero-echo: OOF `rest_mean_std(delta) ≤ TEST`!). `rider_v5_id` is used **solely** inside each training fold to compute inverse-variance `sample_weight` (`1/σ²`), never as a feature!"""
+> Therefore every Level-2 model strictly **excludes** entity IDs, `eb_*`, entity-identifying counts/ages/ratings, and individual `ph_*` vectors — using **only 115 generalizable physics, spatial, temporal, weather, queue, Markov dispatch, and unsupervised preference features** (`lp_1h`, `lp_rz`, `d_home`, `ch_rx/ch_ry/ch_hf`, `min_s_riv_init`, `fest_x_vol`, `u_hh`), verified zero-echo (`OOF < TEST` on rest, rider, AND rider×hour!). `rider_v5_id` and `TRAV_OOF` are used **solely** inside each training fold to compute `var_d` `sample_weight`, never as features!"""
 ))
 
 cells.append(code(
 """def build_clean_l2_tables(tr, te):
-    def _asm(df):
+    lp1_tr, lp1_te, lprz_tr, lprz_te, dh_tr, dh_te, p2sp_tr, p2sp_te = compute_unsupervised_v12_feats(tr, te)
+    full_ch = pd.concat([tr[["chain_id", "hour_float"]], te[["chain_id", "hour_float"]]], ignore_index=True)
+    ch_hf_all = full_ch.groupby("chain_id")["hour_float"].transform("mean").to_numpy(np.float32)
+    n_tr = len(tr)
+    def _asm(df, lp1, lprz, dh, p2s, chf):
         d = {}
         d["partner_c"] = df["partner"].map({k: i for i, k in enumerate(PART_LIST)}).to_numpy(np.float32)
         d["vehicle_c"] = df["vehicle"].map({k: i for i, k in enumerate(VEH_LIST)}).to_numpy(np.float32)
@@ -1453,22 +1644,52 @@ cells.append(code(
         d["is_din_blk"] = ((d["hour_float"] >= 18.0) & (d["hour_float"] < 22.0)).astype(np.float32)
         d["dh_div_dt"] = np.clip(d["cs_dh_pd"], 0.0, 25.0) / np.maximum(1.0, d["cs_dt_prev"])
         d["dh_x_long"] = np.clip(d["cs_dh_pd"], 0.0, 25.0) * (d["cs_dt_prev"] > 140.0).astype(np.float32)
-        # 6 pure geometric / rain-interaction features (matches train_level2_v9.py!)
+        # 6 pure geometric / rain-interaction features
         d["l1_dist"] = np.abs(d["delta_x_km"]) + np.abs(d["delta_y_km"])
         d["l1_minus_l2"] = d["l1_dist"] - d["dist_clean_km"]
         d["is_am_blk"] = (d["hour_float"] < 11.5).astype(np.float32)
         d["bank_cross_approx"] = ((d["rx_km"] > 0.0) != (d["dx_km"] > 0.0)).astype(np.float32)
         d["log_dt_prev_x_rain"] = d["log_cs_dt_prev"] * np.maximum(0.0, d["city_day_vol_ratio"] - 1.0)
         d["dist_x_rain"] = d["dist_clean_km"] * np.maximum(0.0, d["city_day_vol_ratio"] - 1.0)
+        # 16 unsupervised v12 ZERO-ECHO features (matches train_level2_v12.py!)
+        expd = np.exp(-d["dist_clean_km"] / 2.5).astype(np.float32)
+        d["lp_1h"] = lp1.astype(np.float32)
+        d["lp_1h_x_dist"] = (lp1 * d["dist_clean_km"]).astype(np.float32)
+        d["lp_rz"] = lprz.astype(np.float32)
+        d["lp_rz_x_expd"] = (lprz * expd).astype(np.float32)
+        d["d_home"] = dh.astype(np.float32)
+        d["exp_d_short"] = expd
+        d["is_p1_slot_coll"] = df["is_p1_slot_coll"].to_numpy(np.float32)
+        d["is_p2_regime_mix"] = df["is_p2_regime_mix"].to_numpy(np.float32)
+        d["ch_rx"] = p2s[:, 4].astype(np.float32)
+        d["ch_ry"] = p2s[:, 5].astype(np.float32)
+        d["ch_hf"] = chf.astype(np.float32)
+        xr = np.interp(df["ry_km"].to_numpy(np.float32), _INIT_KY, _INIT_KX)
+        xd = np.interp(df["dy_km"].to_numpy(np.float32), _INIT_KY, _INIT_KX)
+        sr_i = df["rx_km"].to_numpy(np.float32) - xr; sd_i = df["dx_km"].to_numpy(np.float32) - xd
+        d["min_s_riv_init"] = np.minimum(np.abs(sr_i), np.abs(sd_i)).astype(np.float32)
+        d["cross_init"] = (sr_i * sd_i < 0.0).astype(np.float32)
+        d["is_fest_win"] = ((d["hour_float"] >= 16.9) & (d["hour_float"] <= 22.5)).astype(np.float32)
+        d["fest_x_vol"] = d["is_fest_win"] * np.maximum(0.0, d["city_day_vol_ratio"] - 1.0)
+        d["u_hh"] = np.clip((d["hour_float"] * 2.0 - d["half_hour_int"]) - 0.5, -0.5, 0.5).astype(np.float32)
         return pd.DataFrame(d, index=df.index)
-    Xtr = _asm(tr); Xte = _asm(te)
+    Xtr = _asm(tr, lp1_tr, lprz_tr, dh_tr, p2sp_tr, ch_hf_all[:n_tr])
+    Xte = _asm(te, lp1_te, lprz_te, dh_te, p2sp_te, ch_hf_all[n_tr:])
     cat_cols = ["partner", "vehicle", "cuisine", "payment", "dow"]
     return Xtr, Xte, tr[cat_cols].copy(), te[cat_cols].copy()
+
+def _infold_var_d_w(rt, rid_tr, trav_tr, base_tr, n_rider, power=1.0):
+    if power <= 0.0:
+        return np.ones(len(rt), dtype=np.float32)
+    var_tot, _, _, _ = estimate_var_travel_infold(rt, rid_tr, trav_tr, base_tr, n_rider=n_rider, prior_n=30.0)
+    w = (1.0 / var_tot) ** power
+    return (w / np.mean(w)).astype(np.float32)
 
 if not FAST_SMOKE:
     X_tr_clean, X_te_clean, cats_tr_clean, cats_te_clean = build_clean_l2_tables(tr_e, te_e)
     FEAT_COLS = list(X_tr_clean.columns)
     RID_ALL = tr_e["rider_v5_id"].to_numpy()
+    N_RIDER = int(META["n_rider_v5"])
     print(f"Prepared {len(FEAT_COLS)} ZERO-ECHO Level-2 features!")
 else:
     FEAT_COLS = []
@@ -1479,89 +1700,89 @@ else:
 # 7. TRAIN 4 DIVERSE HETEROSCEDASTIC ZERO-ECHO LEVEL-2 MODELS
 # ==============================================================================
 cells.append(md(
-"""## 7. Diverse Heteroscedastic (`1/σ²`) ZERO-ECHO Level-2 Residual Stack (4 Families)
+"""## 7. Diverse `var(d)`-Weighted ZERO-ECHO Level-2 Residual Stack (4 Families)
 
-1. **`l2_lgbm_v11`** — 5-seed leaf-wise LightGBM predicting `y - v11_pred` (`min_child_samples=120, l1=3, l2=30`)
-2. **`l2_catboost_v11`** — 2-seed symmetric oblivious-tree CatBoost (`border_count=128`, low-card categoricals only)
-3. **`l2_xgb_v11`** — 3-seed depth-wise XGBoost `hist`
-4. **`l2_resnet_v11`** — 3-seed **PyTorch Tabular ResNet** (weighted MSE loss, zero entity IDs!)"""
+1. **`l2_lgbm_v12`** — 5-seed leaf-wise LightGBM predicting `y - v12_pred` (`min_child_samples=120, l1=3, l2=35`)
+2. **`l2_catboost_v12`** — 2-seed symmetric oblivious-tree CatBoost (`border_count=128, l2_leaf_reg=20`, low-card cats only)
+3. **`l2_xgb_v12`** — 3-seed depth-wise XGBoost `hist` (`max_depth=5, colsample_bytree=0.58, reg_lambda=30`)
+4. **`l2_resnet_v12`** — 3-seed **PyTorch Tabular ResNet** (`var_d`-weighted MSE loss, zero entity IDs!)"""
 ))
 
 cells.append(code(
-"""RESULTS = {"v11_physics": (oof_v11, pred_v11)}
+"""RESULTS = {"v12_physics": (oof_v12, pred_v12)}
 
 if FEAT_COLS:
-    # 7.1 LightGBM Clean Residual (5-seed, w_pow=1.0)
+    # 7.1 LightGBM Clean Residual (5-seed, var_d w_pow=1.0)
     t0 = time.time()
     oof_lgb = np.zeros(len(y_all)); pred_lgb = np.zeros(len(te_ids))
     for f in range(N_FOLDS):
         mt, mv = folds != f, folds == f
-        rt, rv = y_all[mt] - oof_v11[mt], y_all[mv] - oof_v11[mv]
-        wt = compute_hetero_w_np(rt, RID_ALL[mt], oof_v11[mt], power=L2_W_POW, prior_n=30.0)
+        rt, rv = y_all[mt] - oof_v12[mt], y_all[mv] - oof_v12[mv]
+        wt = _infold_var_d_w(rt, RID_ALL[mt], TRAV_OOF[mt], oof_v12[mt], N_RIDER, power=L2_W_POW)
         vp = np.zeros(mv.sum()); tp = np.zeros(len(te_ids))
         for sd in LGB_SEEDS:
             dtr = lgb.Dataset(X_tr_clean.loc[mt, FEAT_COLS], label=rt, weight=wt)
             dva = lgb.Dataset(X_tr_clean.loc[mv, FEAT_COLS], label=rv, reference=dtr)
             gbm = lgb.train(
                 {"objective": "regression", "metric": "rmse", "learning_rate": 0.02, "num_leaves": 31,
-                 "max_depth": 6, "min_child_samples": 120, "feature_fraction": 0.65, "bagging_fraction": 0.80,
-                 "bagging_freq": 1, "lambda_l1": 3.0, "lambda_l2": 30.0, "verbose": -1, "seed": sd + f * 17, "n_jobs": -1},
+                 "max_depth": 6, "min_child_samples": 120, "feature_fraction": 0.62, "bagging_fraction": 0.80,
+                 "bagging_freq": 1, "lambda_l1": 3.0, "lambda_l2": 35.0, "verbose": -1, "seed": sd + f * 17, "n_jobs": -1},
                 dtr, num_boost_round=2500, valid_sets=[dva], callbacks=[lgb.early_stopping(100, verbose=False)],
             )
             vp += gbm.predict(X_tr_clean.loc[mv, FEAT_COLS], num_iteration=gbm.best_iteration) / len(LGB_SEEDS)
             tp += gbm.predict(X_te_clean[FEAT_COLS], num_iteration=gbm.best_iteration) / len(LGB_SEEDS)
-        oof_lgb[mv] = oof_v11[mv] + vp; pred_lgb += (pred_v11 + tp) / N_FOLDS
-    RESULTS["l2_lgbm_v11"] = (oof_lgb, pred_lgb)
-    print(f"[l2_lgbm_v11]     OOF = {score_oof(y_all, oof_lgb, partner_tr)} ({time.time()-t0:.0f}s)")
+        oof_lgb[mv] = oof_v12[mv] + vp; pred_lgb += (pred_v12 + tp) / N_FOLDS
+    RESULTS["l2_lgbm_v12"] = (oof_lgb, pred_lgb)
+    print(f"[l2_lgbm_v12]     OOF = {score_oof(y_all, oof_lgb, partner_tr)} ({time.time()-t0:.0f}s)")
 
-    # 7.2 CatBoost Clean Residual (2-seed, low-card cats only, w_pow=1.0)
+    # 7.2 CatBoost Clean Residual (2-seed, low-card cats only, var_d w_pow=1.0)
     t0 = time.time()
     oof_cb = np.zeros(len(y_all)); pred_cb = np.zeros(len(te_ids))
     cat_c = list(cats_tr_clean.columns)
     num_cb = [c for c in FEAT_COLS if c not in cat_c]
     for f in range(N_FOLDS):
         mt, mv = folds != f, folds == f
-        rt, rv = y_all[mt] - oof_v11[mt], y_all[mv] - oof_v11[mv]
-        wt = compute_hetero_w_np(rt, RID_ALL[mt], oof_v11[mt], power=L2_W_POW, prior_n=30.0)
+        rt, rv = y_all[mt] - oof_v12[mt], y_all[mv] - oof_v12[mv]
+        wt = _infold_var_d_w(rt, RID_ALL[mt], TRAV_OOF[mt], oof_v12[mt], N_RIDER, power=L2_W_POW)
         tr_cb = pd.concat([X_tr_clean.loc[mt, num_cb], cats_tr_clean.loc[mt].astype(str)], axis=1)
         va_cb = pd.concat([X_tr_clean.loc[mv, num_cb], cats_tr_clean.loc[mv].astype(str)], axis=1)
         te_cb = pd.concat([X_te_clean[num_cb], cats_te_clean.astype(str)], axis=1)
         vp = np.zeros(mv.sum()); tp = np.zeros(len(te_ids))
         for sd in CB_SEEDS:
             cb = CatBoostRegressor(
-                iterations=2500, learning_rate=0.04, depth=6, l2_leaf_reg=18.0, border_count=128,
+                iterations=2800, learning_rate=0.035, depth=6, l2_leaf_reg=20.0, border_count=128,
                 loss_function="RMSE", eval_metric="RMSE", random_seed=sd + f * 19,
                 early_stopping_rounds=100, verbose=False,
             )
             cb.fit(Pool(tr_cb, rt, cat_features=cat_c, weight=wt), eval_set=Pool(va_cb, rv, cat_features=cat_c), use_best_model=True)
             vp += cb.predict(Pool(va_cb, cat_features=cat_c)) / len(CB_SEEDS)
             tp += cb.predict(Pool(te_cb, cat_features=cat_c)) / len(CB_SEEDS)
-        oof_cb[mv] = oof_v11[mv] + vp; pred_cb += (pred_v11 + tp) / N_FOLDS
-    RESULTS["l2_catboost_v11"] = (oof_cb, pred_cb)
-    print(f"[l2_catboost_v11] OOF = {score_oof(y_all, oof_cb, partner_tr)} ({time.time()-t0:.0f}s)")
+        oof_cb[mv] = oof_v12[mv] + vp; pred_cb += (pred_v12 + tp) / N_FOLDS
+    RESULTS["l2_catboost_v12"] = (oof_cb, pred_cb)
+    print(f"[l2_catboost_v12] OOF = {score_oof(y_all, oof_cb, partner_tr)} ({time.time()-t0:.0f}s)")
 
-    # 7.3 XGBoost Hist Clean Residual (3-seed, w_pow=1.0)
+    # 7.3 XGBoost Hist Clean Residual (3-seed, var_d w_pow=1.0)
     t0 = time.time()
     oof_xgb = np.zeros(len(y_all)); pred_xgb = np.zeros(len(te_ids))
     xgb_dev = "cuda" if DEVICE.type == "cuda" else "cpu"
     for f in range(N_FOLDS):
         mt, mv = folds != f, folds == f
-        rt, rv = y_all[mt] - oof_v11[mt], y_all[mv] - oof_v11[mv]
-        wt = compute_hetero_w_np(rt, RID_ALL[mt], oof_v11[mt], power=L2_W_POW, prior_n=30.0)
+        rt, rv = y_all[mt] - oof_v12[mt], y_all[mv] - oof_v12[mv]
+        wt = _infold_var_d_w(rt, RID_ALL[mt], TRAV_OOF[mt], oof_v12[mt], N_RIDER, power=L2_W_POW)
         vp = np.zeros(mv.sum()); tp = np.zeros(len(te_ids))
         for sd in XGB_SEEDS:
             reg = xgb.XGBRegressor(
                 n_estimators=2500, learning_rate=0.02, max_depth=5, min_child_weight=80,
-                subsample=0.80, colsample_bytree=0.60, reg_alpha=2.0, reg_lambda=25.0,
+                subsample=0.80, colsample_bytree=0.58, reg_alpha=2.0, reg_lambda=30.0,
                 tree_method="hist", device=xgb_dev, eval_metric="rmse",
                 early_stopping_rounds=100, random_state=sd + f * 13, n_jobs=-1,
             )
             reg.fit(X_tr_clean.loc[mt, FEAT_COLS], rt, sample_weight=wt, eval_set=[(X_tr_clean.loc[mv, FEAT_COLS], rv)], verbose=False)
             vp += reg.predict(X_tr_clean.loc[mv, FEAT_COLS]) / len(XGB_SEEDS)
             tp += reg.predict(X_te_clean[FEAT_COLS]) / len(XGB_SEEDS)
-        oof_xgb[mv] = oof_v11[mv] + vp; pred_xgb += (pred_v11 + tp) / N_FOLDS
-    RESULTS["l2_xgb_v11"] = (oof_xgb, pred_xgb)
-    print(f"[l2_xgb_v11]      OOF = {score_oof(y_all, oof_xgb, partner_tr)} ({time.time()-t0:.0f}s)")"""
+        oof_xgb[mv] = oof_v12[mv] + vp; pred_xgb += (pred_v12 + tp) / N_FOLDS
+    RESULTS["l2_xgb_v12"] = (oof_xgb, pred_xgb)
+    print(f"[l2_xgb_v12]      OOF = {score_oof(y_all, oof_xgb, partner_tr)} ({time.time()-t0:.0f}s)")"""
 ))
 
 cells.append(code(
@@ -1594,8 +1815,8 @@ if FEAT_COLS:
     Xn_te_raw = X_te_clean[FEAT_COLS].to_numpy(np.float32)
     for f in range(N_FOLDS):
         mt, mv = folds != f, folds == f
-        rt = (y_all[mt] - oof_v11[mt]).astype(np.float32); rv = (y_all[mv] - oof_v11[mv]).astype(np.float32)
-        wt = compute_hetero_w_np(rt, RID_ALL[mt], oof_v11[mt], power=L2_W_POW, prior_n=30.0)
+        rt = (y_all[mt] - oof_v12[mt]).astype(np.float32); rv = (y_all[mv] - oof_v12[mv]).astype(np.float32)
+        wt = _infold_var_d_w(rt, RID_ALL[mt], TRAV_OOF[mt], oof_v12[mt], N_RIDER, power=L2_W_POW)
         xtr, xva, xte = Xn_all[mt].copy(), Xn_all[mv].copy(), Xn_te_raw.copy()
         med = np.nanmedian(xtr, axis=0); med = np.where(np.isfinite(med), med, 0.0)
         xtr = np.where(np.isfinite(xtr), xtr, med); xva = np.where(np.isfinite(xva), xva, med); xte = np.where(np.isfinite(xte), xte, med)
@@ -1623,9 +1844,9 @@ if FEAT_COLS:
                     if rm < br:
                         br, bvp, btp = rm, pv.copy(), mdl(tx_te).cpu().numpy().copy()
             vb += bvp / len(NN_SEEDS); tb += btp / len(NN_SEEDS)
-        oof_nn[mv] = oof_v11[mv] + vb; pred_nn += (pred_v11 + tb) / N_FOLDS
-    RESULTS["l2_resnet_v11"] = (oof_nn, pred_nn)
-    print(f"[l2_resnet_v11]   OOF = {score_oof(y_all, oof_nn, partner_tr)} ({time.time()-t0:.0f}s)")"""
+        oof_nn[mv] = oof_v12[mv] + vb; pred_nn += (pred_v12 + tb) / N_FOLDS
+    RESULTS["l2_resnet_v12"] = (oof_nn, pred_nn)
+    print(f"[l2_resnet_v12]   OOF = {score_oof(y_all, oof_nn, partner_tr)} ({time.time()-t0:.0f}s)")"""
 ))
 
 # ==============================================================================
@@ -1665,29 +1886,31 @@ if len(RESULTS) > 1:
     oof_final = np.clip(oof_ens, 6.0, 250.0)
     pred_final = np.clip(pred_ens, 6.0, 250.0)
     sc_fin = score_oof(y_all, oof_final, partner_tr)
-    print(f"\\n>>> FINAL v11 ENSEMBLE OOF RMSE = {sc_fin['overall']:.5f} | P1={sc_fin['P1_YMD']:.4f}, P2={sc_fin['P2_DMY']:.4f}, P3={sc_fin['P3_ISO']:.4f}")
+    print(f"\\n>>> FINAL v12 ENSEMBLE OOF RMSE = {sc_fin['overall']:.5f} | P1={sc_fin['P1_YMD']:.4f}, P2={sc_fin['P2_DMY']:.4f}, P3={sc_fin['P3_ISO']:.4f}")
 
-    # Zero-echo check: OOF rest-mean std(delta) should NOT exceed TEST rest-mean std(delta)!
-    d_oo_std = float(pd.DataFrame({"r": tr_e["rest_id"].to_numpy(), "d": oof_final - oof_v11}).groupby("r")["d"].mean().std())
-    d_te_std = float(pd.DataFrame({"r": te_e["rest_id"].to_numpy(), "d": pred_final - pred_v11}).groupby("r")["d"].mean().std())
-    print(f"[ZERO-ECHO CHECK] rest_mean_std(delta): OOF={d_oo_std:.4f} vs TEST={d_te_std:.4f}")
+    # Zero-echo check across rest_id, rider_v5_id, and rider*hour: OOF std(delta) should NOT exceed TEST!
+    d_oo = oof_final - oof_v12; d_te = pred_final - pred_v12
+    for grp_name, cols_g in [("rest", ["rest_id"]), ("rider", ["rider_v5_id"]), ("rider*hr", ["rider_v5_id", "hour_int"])]:
+        s_oo = float(tr_e[cols_g].assign(d=d_oo).groupby(cols_g)["d"].mean().std())
+        s_te = float(te_e[cols_g].assign(d=d_te).groupby(cols_g)["d"].mean().std())
+        print(f"[ZERO-ECHO CHECK] {grp_name:8s} mean_std(delta): OOF={s_oo:.4f} vs TEST={s_te:.4f}")
 
     cal = pd.DataFrame({"y": y_all, "p": oof_final}).groupby(pd.qcut(oof_final, 10), observed=False).agg(n=("y", "size"), y_m=("y", "mean"), p_m=("p", "mean"))
     cal["bias"] = cal["y_m"] - cal["p_m"]
     print("\\nDecile Calibration:\\n", cal.round(3).to_string())
 
-    sub_primary = save_and_validate_sub(te_ids, pred_final, OUT_DIR / "submission_FINAL_v11_ensemble.csv", sample_sub)
-    sub_backup = save_and_validate_sub(te_ids, np.clip(pred_v11, 6.0, 250.0), OUT_DIR / "submission_BACKUP_v11_physics.csv", sample_sub)
+    sub_primary = save_and_validate_sub(te_ids, pred_final, OUT_DIR / "submission_FINAL_v12_ensemble.csv", sample_sub)
+    sub_backup = save_and_validate_sub(te_ids, np.clip(pred_v12, 6.0, 250.0), OUT_DIR / "submission_BACKUP_v12_physics.csv", sample_sub)
     print("\\n[PRIMARY Validated]", sub_primary)
     print("[BACKUP  Validated]", sub_backup)
 else:
-    sub_info = save_and_validate_sub(te_ids, np.clip(pred_v11, 6.0, 250.0), OUT_DIR / "submission_v11_physics_smoke.csv", sample_sub)
+    sub_info = save_and_validate_sub(te_ids, np.clip(pred_v12, 6.0, 250.0), OUT_DIR / "submission_v12_physics_smoke.csv", sample_sub)
     print("[SMOKE Validated]", sub_info)"""
 ))
 
 cells.append(md(
 """## 9. Submission Checklist (Portal Rules)
-- Upload **`submission_FINAL_v11_ensemble.csv`** (primary) AND **`submission_BACKUP_v11_physics.csv`** (diverse pure-physics #2) — the portal auto-selects your **2 lowest public RMSEs** across all days!
+- Upload **`submission_FINAL_v12_ensemble.csv`** (primary) AND **`submission_BACKUP_v12_physics.csv`** (diverse pure-physics #2) — the portal auto-selects your **2 lowest public RMSEs** across all days!
 - Both files have exact columns `id,delivery_minutes`, `33,061` rows, exact `sample_submission.csv` ID order, zero NaNs/Infs, and size **~0.47 MB** (`< 5 MB`).
 - Note: CPU vs T4 GPU floating-point differences typically stay within `±0.002–0.008` RMSE.
 - Complete **Project Details** (title, GitHub URL + exact commit hash, this publicly viewable Colab/Kaggle notebook URL with saved outputs, writeup, and declarations) before **26 Dec 2026, 10:00 AM IST**."""

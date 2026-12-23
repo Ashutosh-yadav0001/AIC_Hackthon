@@ -2,12 +2,12 @@
 
 **Team:** `Eklava` (`AIC20260016`, On-campus) | **Metric:** RMSE (minutes, lower is better)  
 **Validation:** Fixed 5-Fold `StratifiedKFold` (`partner × target decile`, `SEED=42`) | **External Data:** None (100% fair-play compliant)  
-**Best Live Public LB (submitted `v8` baseline):** **`4.86159`** (`#2` Overall / `#1` On-campus on 22 Dec 2026)  
-**Best Local 5-Fold CV (`final_v11_ens_global`):** **`4.73120`** (`-0.21119` RMSE below submitted `v8` CV `4.94239`!)
+**Best Live Public LB (submitted `v11` ensemble):** **`4.65896`** *(CV `4.73120`, matching CV→LB drop to `0.0085`!)*  
+**Best Local 5-Fold CV (`final_v12_ens_global`):** **`4.67398`** (`-0.05722` RMSE below submitted `v11` CV `4.73120` → projecting **`~4.60` Public LB!**)
 
 ---
 
-## Key Forensic Discoveries (19 Hidden Structural Mechanisms of Navapur)
+## Key Forensic Discoveries (22 Hidden Structural Mechanisms of Navapur)
 
 Adversarial validation confirmed `train.csv` (77,382 rows) and `test.csv` (33,061 rows) are a **uniform random 70/30 order split** across all 120 days (`2026-10-01` → `2027-01-28`, feature AUC = `0.5020`, ID AUC = `0.5027`).
 
@@ -44,7 +44,7 @@ Adversarial validation confirmed `train.csv` (77,382 rows) and `test.csv` (33,06
 
 ## Anti-Leakage & Fair-Play Audit
 
-1. **Zero-Echo Level-2 Stacking:** Early L2 experiments using entity IDs, `eb_*` residual target encodings, or `ph_*` vectors showed negative-echo leakage (`rest_mean_std(delta)`: `OOF = 0.489` vs `TEST = 0.366`, inflated!). Those scripts were deleted. Production L2 models use **only 99 pure unsupervised features** (`OOF ≤ TEST` verified at every generation: `v8: 0.135 vs 0.177`, `v10: 0.138 vs 0.185`, **`Final v11: 0.114 vs 0.181`**!). `rider_v5_id` is used **solely** inside each training fold for inverse-variance `sample_weight` (`1/σ²`).
+1. **Zero-Echo Level-2 Stacking:** Early L2 experiments using entity IDs, `eb_*` residual target encodings, or `ph_*` vectors showed negative-echo leakage (`rest_mean_std(delta)`: `OOF = 0.489` vs `TEST = 0.366`, inflated!). Those scripts were deleted. Production L2 models use **only pure unsupervised features** (`OOF ≤ TEST` verified at every generation: `v8: 0.135 vs 0.177`, `v10: 0.138 vs 0.185`, `v11: 0.114 vs 0.181`, **`Final v12: rest 0.1280 vs 0.1683, rider 0.0746 vs 0.0896, rider×hour 0.2625 vs 0.2865`**!). `rider_v5_id` is used **solely** inside each training fold for inverse-variance `sample_weight` (`1/σ²`).
 2. **Transductive Input Transparency (Q&A Note):** Unsupervised `train + test` **input-only** statistics (entity DBSCAN clustering, order volumes `city_vol_pm*` / `city_day_vol_ratio`, `log_pref(rider, hour)`, and rider dispatch chain gaps `dt_prev`/`dt_next`/`dh_pd`) touch **zero `delivery_minutes` labels** and are explicitly permitted by the competition guidelines.
 3. **Strict Checks Verified:** `0` external datasets/URLs, `0` hardcoded test IDs, `0` hardcoded rider pair IDs (auto-discovered!), `0` NaN/Inf/negative values, exact `33,061` rows matching `sample_submission.csv` ID order (`0.47 MB < 5 MB`). Nested-CV SLSQP weights are fit strictly out-of-fold.
 4. **Top-1% Residual Breakdown (`final_v11_ens_global`):** Clean `89.8%` of orders now achieve **`Other P1 = 3.61`**, **`Other P2 unm = 3.75`**, **`Other P2 mrg = 3.95`**, **`Pure P3_ISO = 4.82`**, while **`79.5%`** of top-1% errors (`|r| ≥ 16.57m`) lie inside the 10 high-variance/merged problem riders (`10.2%` of orders).
@@ -72,8 +72,20 @@ Adversarial validation confirmed `train.csv` (77,382 rows) and `test.csv` (33,06
 | `l2_xgb_v11` (3-seed) | `4.75682` | `4.5975` | `4.9183` | `4.8301` | Weighted ZERO-ECHO XGBoost `hist` on `v11` |
 | `l2_resnet_v11` (3-seed) | `4.75890` | `4.6021` | `4.9179` | `4.8311` | Weighted ZERO-ECHO PyTorch Tabular ResNet on `v11` |
 | `v11`-only 4-family SLSQP | `4.75264` | `4.5948` | `4.9128` | `4.8246` | `0.564` CB + `0.343` ResNet + `0.076` XGB + `0.017` LGBM |
-| **Final Multi-Gen SLSQP (`submission_FINAL_v11_ensemble.csv`)** | **`4.73120`** | **`4.5699`** | **`4.8903`** | **`4.8215`** | **`0.434` CB_v11 + `0.255` RN_v11 + `0.140` LGB_v9 + `0.093` XGB_v9 + `0.078` RN_v10** (safe `[6, 250]` bounds; folds: `4.8183, 4.7171, 4.7227, 4.7202, 4.6766`) |
+| Final `v11` Multi-Gen SLSQP | `4.73120` | `4.5699` | `4.8903` | `4.8215` | **Submitted Live Public LB = `4.65896`** (`-0.20263` LB tracking `-0.21119` CV!) |
+| **`v12_physics`** *(backup #2)* | **`4.71983`** | **`4.5386`** | **`4.8941`** | **`4.8350`** | 121-knot (0.25 km) river + `var(d)` + gated EB L2 + `lp_rz` + `R122` chain coords |
+| `l2_xgb_v12` (3-seed) | `4.68400` | `4.4984` | `4.8610` | `4.8068` | `var(d)`-weighted ZERO-ECHO XGBoost `hist` (115 feats) |
+| `l2_lgbm_v12` (5-seed) | `4.68279` | `4.4967` | `4.8602` | `4.8060` | `var(d)`-weighted ZERO-ECHO LightGBM (115 feats; `lp_1h` #1 gain!) |
+| `l2_resnet_v12` (3-seed) | `4.68132` | `4.4945` | `4.8584` | `4.8087` | PyTorch Tabular ResNet — **beats all 3 GBDTs on Fold 2 (`4.66572`)!** |
+| `l2_catboost_v12` (2-seed) | `4.67792` | `4.4914` | `4.8556` | `4.8017` | Strongest single model (`border_count=128`, 115 zero-echo feats) |
+| **Final `v12` SLSQP (`submission_FINAL_v12_ensemble.csv`)** | **`4.67398`** | **`4.4874`** | **`4.8511`** | **`4.8000`** | **`0.5753` CB_v12 + `0.4247` RN_v12** (**0.00% weight on v9/v10/v11**; folds: `4.7364, 4.6553, 4.6621, 4.6631, 4.6525`) |
 
+### High-Resolution River, Variance Law & `R122` Breakthrough (`v11` → `v12`, `4.7312 → 4.6740`)
+20. **121-knot (`0.25 km`) river snapping (`NEAR_RIV` `-0.1530` 5-fold, `-12,420` SSE!):** Coarse 25-knot (`1.25 km`) curves smoothed over a **`+0.762 km` north bend** (`y = +10..+14.5 km`) and `0.10–0.15 km` meanders, triggering `±30–61 min` bank flips. Upgrading to localized in-fold **121-knot** discrete coordinate descent snapped `id=51077` **`-61.51 → +1.49 min`**, `id=37162` **`-35.09 → -2.70 min`**, `id=67907` **`+46.82 → +9.80 min`**, and `id=23162` **`-31.93 → -9.80 min`**.
+21. **Travel-variance heteroscedastic MLE (`var_i = a_r + b_r · T_i²`) & variance-gated EB L2 (`BIMODAL_8` `-0.2511`, `-26,073` SSE!):** The 8 pure bimodal riders (`R20, R39, R90, R118, R91, R33, R34, R71`, `6.4%` rows = **`31.5%` MSE**) follow a 2-speed `0.43×` (70%) vs `2.28×` (30%) mixture (`R20`: `var = 22` at 1 km vs `327` at 6 km — `15×` swing!). Applying exact `var(d)` weights early (step 100) + automatic in-fold `rider_l2_gate` (18 riders gated) eliminated `+20,240` MSE overfitting without shrinking `P3_ISO` circadian curves — driving `v9/v10/v11` ensemble weight straight to **`0.00%`**.
+22. **Unsupervised pickup-zone preference (`lp_rz`) & `R122` south ultra-fast sub-rider:** `lp_rz` exhibits a `+0.37m` short-distance delay (`d < 2 km`, **`p = 9.2e-12`**, `84/128` riders positive), while `R122` (`P2_DMY` `scooter, age=NaN, vrat=4.5`, `8.65%` MSE) hides a south-living `0.25×` sub-rider (`ch_ry < -4.4`: `22.8%` vs `> +3.6`: `4.8%`, **`p = 1.71e-15`**). Adding `lp_1h`, `lp_rz`, `d_home`, and `ch_rx/ch_ry` to L2 nearly doubled Level-2 residual gain (**`-0.0217 → -0.0370`** on LGBM, **`-0.0419`** on CatBoost!) with **`OOF < TEST` on rest, rider, AND rider×hour**.
+
+![v12 121-Knot River Bend, Bimodal 2-Speed Variance Law & R122 Sub-Rider](reports/figures/16_v12_river_bimodal_and_r122.png)
 ![CV Progression Ladder](reports/figures/12_cv_progression_ladder.png)
 
 ---
@@ -82,20 +94,23 @@ Adversarial validation confirmed `train.csv` (77,382 rows) and `test.csv` (33,06
 
 ```text
 ├── requirements.txt
+├── docs/
+│   ├── Navapur_Finale_Deck_15Slides.html        # 15-slide 16:9 Grand Finale deck (notes + Ctrl+P PDF)
+│   └── FINALE_VIVA_QA.md                        # 60s pitch + top 12 judge Q&A + exact cheat card
 ├── notebooks/
-│   └── Navapur_Winning_Solution_AIC2026.ipynb   # Standalone Colab/Kaggle/local notebook (v11 + 4-family L2)
-├── src/                                         # 25 clean production & deliverable scripts
+│   └── Navapur_Winning_Solution_AIC2026.ipynb   # Standalone Colab/Kaggle/local notebook (v12 + 4-family L2)
+├── src/                                         # 29 clean production & deliverable scripts
 │   ├── config.py, utils.py, baseline.py
 │   ├── entities.py, build_entities_v3.py, build_entities_v4.py, build_entities_v5.py
-│   ├── structural_v4.py, structural_v8.py, structural_v9.py, structural_v10.py, structural_v11.py
-│   ├── post_em_v8.py, level2_features.py, train_level2_clean.py, train_level2_v9.py
-│   ├── ensemble_and_submit.py, ensemble_v10.py
-│   ├── audit_grandmaster.py, make_final_figures.py, make_audit_figures.py, make_v11_figure.py
+│   ├── structural_v4.py, structural_v8.py, structural_v9.py, structural_v10.py, structural_v11.py, structural_v12.py
+│   ├── post_em_v8.py, level2_features.py, train_level2_clean.py, train_level2_v9.py, train_level2_v12.py
+│   ├── ensemble_and_submit.py, ensemble_v10.py, ensemble_v12.py
+│   ├── audit_grandmaster.py, make_final_figures.py, make_audit_figures.py, make_v11_figure.py, make_v12_figure.py
 │   ├── build_notebook.py, verify_notebook.py
-│   └── eda/                                     # 63 archived forensic EDA, ablation & diagnostic scripts
+│   └── eda/                                     # Forensic EDA, ablation & diagnostic scripts
 └── reports/
     ├── cv_log.jsonl                             # Full chronological CV audit log
-    └── figures/                                 # Publication-grade discovery figures 01–15
+    └── figures/                                 # Publication-grade discovery figures 01–16
 ```
 
 *(Raw competition CSVs, organizer PDFs, `.venv/`, `submissions/*.csv`, and heavy `artifacts/*` binaries are excluded via `.gitignore`.)*
@@ -106,13 +121,13 @@ Adversarial validation confirmed `train.csv` (77,382 rows) and `test.csv` (33,06
 
 *(CPU vs T4 GPU floating-point differences typically stay within `±0.002–0.008` RMSE.)*
 
-### Option A — Single Notebook (Google Colab / Kaggle / Local)
+### Option A — Single Notebook (Google Colab + Drive / Kaggle / Local)
 1. Open [`notebooks/Navapur_Winning_Solution_AIC2026.ipynb`](notebooks/Navapur_Winning_Solution_AIC2026.ipynb).
 2. On Colab, choose **Runtime → Change runtime type → T4 GPU** (~12–18 min end-to-end).
-3. Attach or upload `train.csv`, `test.csv`, `sample_submission.csv` (auto-detected across `/kaggle/input/`, `/content/dataset/`, `/content/`, and `./dataset/`).
-4. Click **Run All** → reproduces `v11_physics` (`4.7783`), `v11` 4-family L2 (`~4.7526`), and saves validated `submission_FINAL_v11_ensemble.csv` & `submission_BACKUP_v11_physics.csv`.
+3. Put `train.csv`, `test.csv`, `sample_submission.csv` in Google Drive `My Drive/AIC2026_Colab/dataset/` (auto-mounted & auto-detected!), `/content/dataset/`, `./dataset/`, or attach on Kaggle.
+4. Click **Run All** → reproduces `v12_physics` (`4.71983`), 4-family `var(d)`-weighted ZERO-ECHO L2 (`115` feats), **final `v12` SLSQP (`4.67398`)**, zero-echo checks, and validated `submission_FINAL_v12_ensemble.csv` & `submission_BACKUP_v12_physics.csv`.
 
-### Option B — Full Modular CLI (Exact `4.73120` Multi-Generation Ensemble)
+### Option B — Full Modular CLI (Exact `4.67398` `v12` Ensemble)
 ```bash
 pip install -r requirements.txt
 # Place train.csv, test.csv, sample_submission.csv in dataset/
@@ -120,18 +135,19 @@ python -u -m src.entities
 python -u -m src.build_entities_v3
 python -u -m src.build_entities_v4
 python -u -m src.build_entities_v5
-# Base physics generations (v9, v10, v11)
-python -u -m src.structural_v9  --steps 640 --tag v9_physics
-python -u -m src.structural_v10 --steps 720 --tag v10_physics
-python -u -m src.structural_v11 --steps 960 --use-lp --tag v11_physics
-# Heteroscedastic ZERO-ECHO Level-2 stacks (99 pure features, w_pow=1.0)
-python -u -m src.train_level2_v9 --comp v9_physics  --models lgbm,xgb --w-pow 1.0 --tag-suf _v9
-python -u -m src.train_level2_v9 --comp v10_physics --models lgbm,xgb,catboost,resnet --w-pow 1.0 --tag-suf _v10
-python -u -m src.train_level2_v9 --comp v11_physics --models lgbm,xgb,catboost,resnet --w-pow 1.0 --tag-suf _v11
-# Nested-CV SLSQP Ensemble + Zero-Echo Check + Validated CSVs + Figures 12–15
-python -u -m src.ensemble_v10
+# Winning v12 physics (121-knot 0.25km river + var(d) MLE + gated EB L2 + lp_rz + R122 chain coords)
+python -u -m src.structural_v12 --steps 960 --n-knots 121 --tod-pace-l2 10.0 --tod-bias-l2 2.0 --spat-l2 1.0 --tag v12_physics
+# Optional prior generations audited inside ensemble_v12.py (received 0.00% weight!)
+# python -u -m src.structural_v9  --steps 640 --tag v9_physics
+# python -u -m src.structural_v10 --steps 720 --tag v10_physics
+# python -u -m src.structural_v11 --steps 960 --use-lp --tag v11_physics
+# var(d)-weighted ZERO-ECHO Level-2 stack (115 pure features, w_pow=1.0, 5/2/3/3 seeds)
+python -u -m src.train_level2_v12 --comp v12_physics --models lgbm,catboost,xgb,resnet --w-pow 1.0 --tag-suf _v12
+# Nested-CV SLSQP Ensemble + Zero-Echo Check + Validated CSVs + Figures 12–16
+python -u -m src.ensemble_v12
 python -u -m src.make_final_figures
 python -u -m src.make_audit_figures
 python -u -m src.make_v11_figure
+python -u -m src.make_v12_figure
 python -u -m src.audit_grandmaster
 ```
