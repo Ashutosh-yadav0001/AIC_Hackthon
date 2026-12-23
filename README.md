@@ -94,9 +94,6 @@ Adversarial validation confirmed `train.csv` (77,382 rows) and `test.csv` (33,06
 
 ```text
 ├── requirements.txt
-├── docs/
-│   ├── Navapur_Finale_Deck_15Slides.html        # 15-slide 16:9 Grand Finale deck (notes + Ctrl+P PDF)
-│   └── FINALE_VIVA_QA.md                        # 60s pitch + top 12 judge Q&A + exact cheat card
 ├── notebooks/
 │   └── Navapur_Winning_Solution_AIC2026.ipynb   # Standalone Colab/Kaggle/local notebook (v12 + 4-family L2)
 ├── src/                                         # 29 clean production & deliverable scripts

@@ -26,3 +26,7 @@ catboost_info/
 Thumbs.db
 .vscode/
 .idea/
+
+# Internal presentation / viva / prep docs (never publish to GitHub)
+docs/
+src/build_pptx.py
